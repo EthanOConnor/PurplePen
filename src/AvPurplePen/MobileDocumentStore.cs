@@ -63,7 +63,12 @@ namespace AvPurplePen
             }
 
             await using FileStream stream = new FileStream(metadataPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-            return await JsonSerializer.DeserializeAsync(stream, MobileDocumentJsonContext.Default.MobileDocumentPair);
+            MobileDocumentPair? pair = await JsonSerializer.DeserializeAsync(stream, MobileDocumentJsonContext.Default.MobileDocumentPair);
+            if (pair != null) {
+                NormalizeLocalPaths(pair);
+            }
+
+            return pair;
         }
 
         /// <summary>
@@ -164,6 +169,45 @@ namespace AvPurplePen
             await sourceStream.CopyToAsync(destinationStream);
 
             return destinationPath;
+        }
+
+        /// <summary>
+        /// Resolves portable metadata paths against the current app document directory.
+        /// </summary>
+        /// <param name="pair">The persisted document pair to normalize.</param>
+        private void NormalizeLocalPaths(MobileDocumentPair pair)
+        {
+            pair.EventLocalPath = ResolveLocalPath(pair.EventLocalPath, pair.EventDisplayName);
+            pair.MapLocalPath = ResolveLocalPath(pair.MapLocalPath, pair.MapDisplayName);
+        }
+
+        /// <summary>
+        /// Converts an absolute, relative, or display-name path into a usable local path.
+        /// </summary>
+        /// <param name="storedPath">The path from metadata.</param>
+        /// <param name="displayName">The display name from metadata.</param>
+        /// <returns>The resolved path, or the original value when no better path exists.</returns>
+        private string? ResolveLocalPath(string? storedPath, string? displayName)
+        {
+            if (!string.IsNullOrEmpty(storedPath) && Path.IsPathRooted(storedPath) && File.Exists(storedPath)) {
+                return storedPath;
+            }
+
+            if (!string.IsNullOrEmpty(storedPath) && !Path.IsPathRooted(storedPath)) {
+                string relativePath = Path.Combine(documentDirectory, storedPath);
+                if (File.Exists(relativePath)) {
+                    return relativePath;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(displayName)) {
+                string displayPath = Path.Combine(documentDirectory, SanitizeFileName(displayName));
+                if (File.Exists(displayPath)) {
+                    return displayPath;
+                }
+            }
+
+            return storedPath;
         }
 
         /// <summary>
