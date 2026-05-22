@@ -10,69 +10,150 @@
              x:Class="AvPurplePen.Views.MobileMainView"
              x:DataType="vm:MainWindowViewModel"
              TopLevel.AutoSafeAreaPadding="True"
-             Background="#F9F6F1">
+             Background="#F2EFE7">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Grid Grid.Row="0"
-              ColumnDefinitions="*,*,Auto"
-              Margin="10,8"
+    <UserControl.Styles>
+        <Style Selector="Button.mobileChip">
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="CornerRadius" Value="19"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.mobileChip /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FBFAF5"/>
+            <Setter Property="BorderBrush" Value="#CFC8BD"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button.mobileChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#6C7D54"/>
+        </Style>
+        <Style Selector="Button.primaryAction">
+            <Setter Property="MinHeight" Value="44"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.primaryAction /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#4F6239"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#4F6239"/>
+        </Style>
+        <Style Selector="Button.secondaryAction">
+            <Setter Property="MinHeight" Value="44"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="mobileRoot"
+          ClipToBounds="True"
+          SizeChanged="MobileRoot_SizeChanged">
+        <Border Background="#E7E1D7"/>
+
+        <local:MapViewer x:Name="mapViewer"
+                         MapDisplay="{Binding MapDisplay}"
+                         MapHighlights="{Binding MapHighlights}"
+                         MouseLocation="{Binding MouseLocationInMap, Mode=OneWayToSource}"
+                         ZoomFactor="{Binding MapZoomFactor, Mode=TwoWay}"
+                         PrimaryButtonPans="False"
+                         FancyMouseActivity="MapViewer_MouseActivity"
+                         SizeChanged="MapViewer_SizeChanged"/>
+
+        <Grid x:Name="topBar"
+              VerticalAlignment="Top"
+              Margin="10,10,10,0"
+              ColumnDefinitions="*,Auto,Auto"
               ColumnSpacing="8">
-            <Button x:Name="chooseEventButton"
-                    Grid.Column="0"
-                    Content="Purple Pen"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    MinHeight="44"
-                    Click="ChooseEventButton_Click"/>
-            <Button x:Name="chooseMapButton"
+            <Button x:Name="fitButton"
                     Grid.Column="1"
-                    Content="Map"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    MinHeight="44"
-                    Click="ChooseMapButton_Click"/>
-            <Button x:Name="loadButton"
+                    Classes="mobileChip"
+                    Content="Fit"
+                    MinWidth="58"
+                    Click="FitButton_Click"/>
+            <Button x:Name="filesButton"
                     Grid.Column="2"
-                    Content="Load"
-                    MinWidth="72"
-                    MinHeight="44"
-                    HorizontalContentAlignment="Center"
-                    Click="LoadButton_Click"/>
+                    Classes="mobileChip"
+                    Content="Files"
+                    MinWidth="70"
+                    Click="FilesButton_Click"/>
         </Grid>
 
-        <Grid Grid.Row="1"
-              RowDefinitions="*,180"
-              RowSpacing="6"
-              Margin="10,0,10,0">
-            <Border Grid.Row="0"
-                    Background="White"
-                    BorderBrush="{DynamicResource SemiGrey3Color}"
-                    BorderThickness="1"
-                    ClipToBounds="True">
-                <local:MapViewer x:Name="mapViewer"
-                                 MapDisplay="{Binding MapDisplay}"
-                                 MapHighlights="{Binding MapHighlights}"
-                                 MouseLocation="{Binding MouseLocationInMap, Mode=OneWayToSource}"
-                                 ZoomFactor="{Binding MapZoomFactor, Mode=TwoWay}"
-                                 PrimaryButtonPans="True"
-                                 FancyMouseActivity="MapViewer_MouseActivity"
-                                 SizeChanged="MapViewer_SizeChanged"/>
-            </Border>
+        <Border x:Name="bottomSheet"
+                VerticalAlignment="Bottom"
+                Height="320"
+                Background="#FFFFFF"
+                ClipToBounds="True">
+            <Grid RowDefinitions="18,*">
+                <Border x:Name="sheetDragSurface"
+                        Grid.Row="0"
+                        Background="Transparent"
+                        PointerPressed="SheetDragSurface_PointerPressed"
+                        PointerMoved="SheetDragSurface_PointerMoved"
+                        PointerReleased="SheetDragSurface_PointerReleased"
+                        PointerCaptureLost="SheetDragSurface_PointerCaptureLost">
+                    <Border Width="46"
+                            Height="4"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="#9D9588"
+                            CornerRadius="2"/>
+                </Border>
 
-            <Border Grid.Row="1"
-                    Background="White"
-                    BorderBrush="{DynamicResource SemiGrey3Color}"
-                    BorderThickness="1"
-                    ClipToBounds="True">
-                <local:DescriptionViewer DataContext="{Binding DescriptionViewerViewModel}"/>
-            </Border>
-        </Grid>
+                <Grid Grid.Row="1"
+                      Background="#FFFFFF">
+                    <local:DescriptionViewer x:Name="descriptionViewer"
+                                             DataContext="{Binding DescriptionViewerViewModel}"
+                                             IsReadOnly="True"
+                                             AutoScrollSelectionIntoView="True"
+                                             CourseNameTapped="DescriptionViewer_CourseNameTapped"/>
 
-        <TextBlock x:Name="statusText"
-                   Grid.Row="2"
-                   Margin="10,6,10,10"
-                   TextWrapping="Wrap"
-                   FontSize="12"
-                   Foreground="#222222"/>
+                    <StackPanel x:Name="emptyPanel"
+                                Margin="16,14,16,20"
+                                Spacing="12"
+                                VerticalAlignment="Top">
+                        <TextBlock Text="Open event and map files"
+                                   FontSize="17"
+                                   FontWeight="SemiBold"
+                                   Foreground="#2F332E"/>
+                        <TextBlock x:Name="statusText"
+                                   TextWrapping="Wrap"
+                                   FontSize="12"
+                                   Foreground="#716A60"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <Grid ColumnDefinitions="*,*"
+                              RowDefinitions="Auto,Auto"
+                              ColumnSpacing="8"
+                              RowSpacing="8">
+                            <Button x:Name="chooseEventButton"
+                                    Grid.Row="0"
+                                    Grid.Column="0"
+                                    Classes="secondaryAction"
+                                    Content="Purple Pen"
+                                    Click="ChooseEventButton_Click"/>
+                            <Button x:Name="chooseMapButton"
+                                    Grid.Row="0"
+                                    Grid.Column="1"
+                                    Classes="secondaryAction"
+                                    Content="Map"
+                                    Click="ChooseMapButton_Click"/>
+                            <Button x:Name="loadButton"
+                                    Grid.Row="1"
+                                    Grid.ColumnSpan="2"
+                                    Classes="primaryAction"
+                                    Content="Load"
+                                    Click="LoadButton_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

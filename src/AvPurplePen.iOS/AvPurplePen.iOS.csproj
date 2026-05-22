@@ -13,7 +13,7 @@
     <ApplicationId>org.purplepen.purplepen.poc</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
-    <InfoPlist>Platforms/iOS/Info.plist</InfoPlist>
+    <AppBundleManifest>Platforms/iOS/Info.plist</AppBundleManifest>
     <MtouchInterpreter>all</MtouchInterpreter>
   </PropertyGroup>
 
@@ -55,6 +55,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <BundleResource Include="Platforms\iOS\LaunchScreen.storyboard" />
     <BundleResource Include="..\PurplePenCore\symbols.xml"
                     Link="symbols.xml" />
     <BundleResource Include="..\PurplePenCore\fonts\**\*.*"

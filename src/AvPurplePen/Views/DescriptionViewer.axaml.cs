@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Remote.Protocol.Input;
 using Avalonia.Rendering;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using AvUtil;
 using PurplePen;
 using PurplePen.Graphics2D;
@@ -34,11 +35,22 @@ public partial class DescriptionViewer : UserControl
     public static readonly StyledProperty<ICommand?> DescriptionChangeCommandProperty =
         AvaloniaProperty.Register<DescriptionViewer, ICommand?>(nameof(DescriptionChangeCommand));
 
+    // If true, row selection still works but editing popups are suppressed.
+    public static readonly StyledProperty<bool> IsReadOnlyProperty =
+        AvaloniaProperty.Register<DescriptionViewer, bool>(nameof(IsReadOnly));
+
+    // If true, a newly selected line is scrolled into view.
+    public static readonly StyledProperty<bool> AutoScrollSelectionIntoViewProperty =
+        AvaloniaProperty.Register<DescriptionViewer, bool>(nameof(AutoScrollSelectionIntoView));
+
     private SymbolDB? symbolDB;
     private DescriptionRenderer? renderer;
 
     // This is the flyout for the popup menu, if it is open. 
     private Flyout? flyout;
+
+    // Raised in read-only mode when the user taps the course-name header cell.
+    public event EventHandler? CourseNameTapped;
 
     private const int margin = 3;            // margin size in logical pixels
     private const int minCellSize = 20;      // minimum cell size in logical pixels
@@ -73,6 +85,18 @@ public partial class DescriptionViewer : UserControl
         set => SetValue(DescriptionChangeCommandProperty, value);
     }
 
+    // If true, row selection is allowed but changing the course description is not.
+    public bool IsReadOnly {
+        get => GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
+    // If true, selected rows are brought into view after selection changes.
+    public bool AutoScrollSelectionIntoView {
+        get => GetValue(AutoScrollSelectionIntoViewProperty);
+        set => SetValue(AutoScrollSelectionIntoViewProperty, value);
+    }
+
 #if !PORTING
     // TODO: CustomSymbolText.
 #endif
@@ -87,9 +111,11 @@ public partial class DescriptionViewer : UserControl
         }
         else if (change.Property == SelectionProperty && drawingView is not null) {
             UpdateView();
+            QueueScrollSelectionIntoView();
         }
         else if (change.Property == BoundsProperty && drawingView is not null) {
             UpdateView();
+            QueueScrollSelectionIntoView();
         }
     }
 
@@ -133,7 +159,6 @@ public partial class DescriptionViewer : UserControl
 
         PointerPoint pointerPoint = drawingView.GetPointerPoint(e);
 
-   
         HitTestResult hitTest = renderer.HitTest(Conv.ToPointF(pointerPoint.Position));
         if (hitTest.firstLine < 0)
             return;             // clicked outside the description.
@@ -143,6 +168,15 @@ public partial class DescriptionViewer : UserControl
         if (!alreadySelected) {
             // Move the selected line.
             Selection = new SelectedLines(hitTest.firstLine, hitTest.lastLine);
+        }
+
+        if (IsReadOnly) {
+            if (hitTest.kind == HitTestKind.Header && hitTest.box == 0) {
+                CourseNameTapped?.Invoke(this, EventArgs.Empty);
+            }
+
+            e.Handled = true;
+            return;
         }
 
         PointerUpdateKind whichButton = pointerPoint.Properties.PointerUpdateKind;
@@ -255,6 +289,42 @@ public partial class DescriptionViewer : UserControl
 
             drawingView.InvalidateSurface();
         }
+    }
+
+    // Schedules the selected description line to be visible after layout and
+    // drawing extents have caught up with the selection change.
+    private void QueueScrollSelectionIntoView()
+    {
+        if (!AutoScrollSelectionIntoView) {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(ScrollSelectionIntoView);
+    }
+
+    // Scrolls the selected line into view if there is a valid renderer and selection.
+    private void ScrollSelectionIntoView()
+    {
+        if (renderer == null || drawingView == null || Selection == null ||
+            DescriptionData == null || DescriptionData.Description == null) {
+            return;
+        }
+
+        if (Selection.FirstLine < 0 || Selection.LastLine < 0 ||
+            Selection.FirstLine >= DescriptionData.Description.Length ||
+            Selection.LastLine >= DescriptionData.Description.Length) {
+            return;
+        }
+
+        RectangleF selectedRect = renderer.LineBounds(Selection.FirstLine, Selection.LastLine);
+        double verticalPadding = Math.Max(8.0, renderer.CellSize * 0.6F);
+        Avalonia.Rect targetRect = new Avalonia.Rect(
+            selectedRect.Left,
+            Math.Max(0.0, selectedRect.Top - verticalPadding),
+            selectedRect.Width,
+            selectedRect.Height + 2.0 * verticalPadding);
+
+        drawingView.BringIntoView(targetRect);
     }
 
     private void DrawingView_Paint(object? sender, SkiaScrollableDrawingView.PaintEventArgs e)
