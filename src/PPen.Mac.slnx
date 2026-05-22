@@ -1,0 +1,31 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="Any CPU" />
+  </Configurations>
+  <Folder Name="/Avalonia/">
+    <Project Path="Avalonia/AvUtil/AvUtil.csproj" />
+  </Folder>
+  <Folder Name="/DotSpatialProjectionsLite/">
+    <Project Path="DotSpatialProjectionsLite/DotSpatial.Projections.CoordinateSystems/DotSpatial.Projections.CoordinateSystems.csproj" />
+    <Project Path="DotSpatialProjectionsLite/DotSpatial.Projections/DotSpatial.Projections.csproj" />
+  </Folder>
+  <Folder Name="/MapModel/">
+    <Project Path="MapModel/Graphics2D/Graphics2D.csproj" />
+    <Project Path="MapModel/MapModel/MapModel.csproj" />
+    <Project Path="MapModel/Map_PDF/Map_PDF.csproj" />
+    <Project Path="MapModel/Map_SkiaStd/Map_SkiaStd.csproj" />
+    <Project Path="MapModel/PDFsharp/src/foundation/src/PDFsharp/src/PdfSharp/PdfSharp.csproj" />
+    <Project Path="MapModel/PDFsharp/src/foundation/src/shared/src/PdfSharp.Shared/PdfSharp.Shared.csproj" />
+  </Folder>
+  <Folder Name="/PdfConverter/">
+    <Project Path="PdfConverter/PdfConverter.csproj" />
+  </Folder>
+  <Folder Name="/PurplePen/">
+    <Project Path="AvPurplePen/AvPurplePen.csproj" />
+    <Project Path="PurplePenCore/PurplePenCore.csproj" />
+    <Project Path="PurplePenViewModels/PurplePenViewModels.csproj" />
+    <Project Path="PurplePenViewModels.Tests/PurplePenViewModels.Tests.csproj" />
+  </Folder>
+</Solution>
