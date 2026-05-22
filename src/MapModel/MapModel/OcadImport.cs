@@ -42,7 +42,6 @@ using System.Drawing;
 
 namespace PurplePen.MapModel
 {
-    using System.Drawing.Drawing2D;
     using PurplePen.Graphics2D;
 
     public class OcadFileFormatException : ApplicationException

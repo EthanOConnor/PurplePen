@@ -50,7 +50,6 @@ namespace PurplePen.MapModel
     using SkiaSharp;
     using System.Collections.Concurrent;
     using System.Drawing;
-    using System.Drawing.Imaging;
 
     // A GraphicsTarget encapsulates an SKCanvas
     public class Skia_GraphicsTarget: IGraphicsTarget

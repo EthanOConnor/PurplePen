@@ -41,7 +41,6 @@ using System.Globalization;
 using System.Drawing;
 
 namespace PurplePen.MapModel {
-    using System.Drawing.Drawing2D;
     using System.Linq;
     using PurplePen.Graphics2D;
 
