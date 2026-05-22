@@ -15,6 +15,18 @@ The PPen.slnx solution file is the solution file for building the application.
 
 ## Build and Test Commands
 
+### macOS native Avalonia app
+```bash
+./build-mac.sh
+./test-mac.sh
+./run-mac.sh
+
+# If dotnet is not on PATH, point DOTNET at the installed SDK.
+DOTNET=/path/to/dotnet ./build-mac.sh
+```
+
+The macOS scripts build and run `src/AvPurplePen/AvPurplePen.csproj` directly. They intentionally avoid the full Windows-oriented solution and require the `src/MapModel/PDFsharp` submodule to be initialized.
+
 ### Building
 ```bash
 # Build the entire solution (Visual Studio 2022 required)
