@@ -22,7 +22,6 @@ namespace PurplePen.ViewModels
 
 #if PORTING
             // Still need to port more logic from MainFrame.UpdateMenusToolbarButtons.
-            // - Undo/Redo text
             // - Cancel mode vs Clear selection text
             // - showPopupsMenu 
             // - showPrintAreaMenu
@@ -31,6 +30,10 @@ namespace PurplePen.ViewModels
 #endif
 
             // Update enabled status for commands.
+            UndoStatus undoStatus = controller.GetUndoStatus();
+            bool canChangeUndoStack = !controller.CanCancelMode();
+            CanUndo = canChangeUndoStack && undoStatus.CanUndo;
+            CanRedo = canChangeUndoStack && undoStatus.CanRedo;
             CanDeleteSelection = controller.CanDeleteSelection();
             CanDeleteCourse = controller.CanDeleteCurrentCourse();
             CanDuplicateCourse = controller.CanDuplicateCurrentCourse();
@@ -226,23 +229,34 @@ namespace PurplePen.ViewModels
         [RelayCommand]
         private void Save()
         {
-#if !PORTING
+            if (controller == null) { return; }
             controller.Save();
-#endif
         }
 
         /// <summary>
         /// Executes the File/Save As command. Shows a Save File dialog.
         /// </summary>
         [RelayCommand]
-        private void SaveAs()
+        private async Task SaveAs()
         {
-#if !PORTING
-            string newFileName = GetSaveFileName(controller.FileName);
-            if (newFileName != null) {
-                controller.SaveAs(newFileName);
-            }
-#endif
+            if (controller == null) { return; }
+
+            string currentFileName = controller.FileName ?? "";
+            FileSaveViewModel saveVm = new FileSaveViewModel {
+                FileFilters = MiscText.OpenFileDialog_PurplePenFilter,
+                FileFilterIndex = 1,
+                DefaultExtension = "ppen",
+                ShowOverwritePrompt = true,
+                InitialDirectory = string.IsNullOrEmpty(currentFileName) ? null : System.IO.Path.GetDirectoryName(currentFileName),
+                SuggestedFileName = string.IsNullOrEmpty(currentFileName) ? null : System.IO.Path.GetFileName(currentFileName),
+            };
+
+            if (!await Services.DialogService.ShowDialogAsync(saveVm))
+                return;
+            if (saveVm.SelectedFile == null)
+                return;
+
+            controller.SaveAs(saveVm.SelectedFile);
         }
 
         /// <summary>
@@ -280,30 +294,36 @@ namespace PurplePen.ViewModels
         /// <summary>
         /// Executes the Edit/Undo command.
         /// </summary>
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanUndo))]
         private void Undo()
         {
-#if !PORTING
+            if (controller == null) { return; }
+
             UndoStatus status = controller.GetUndoStatus();
 
             if (status.CanUndo)
                 controller.Undo();
-#endif
         }
+
+        [ObservableProperty, NotifyCanExecuteChangedFor(nameof(UndoCommand))]
+        private bool canUndo;
 
         /// <summary>
         /// Executes the Edit/Redo command.
         /// </summary>
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanRedo))]
         private void Redo()
         {
-#if !PORTING
+            if (controller == null) { return; }
+
             UndoStatus status = controller.GetUndoStatus();
 
             if (status.CanRedo)
                 controller.Redo();
-#endif
         }
+
+        [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RedoCommand))]
+        private bool canRedo;
 
         /// <summary>
         /// Executes the Edit/Delete command. Deletes the current selection.

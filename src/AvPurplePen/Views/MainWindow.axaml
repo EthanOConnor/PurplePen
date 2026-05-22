@@ -40,6 +40,12 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+O" Command="{Binding FileOpenPurplePenFileCommand}"/>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}"/>
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}"/>
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}"/>
+        <KeyBinding Gesture="Meta+S" Command="{Binding SaveCommand}"/>
+        <KeyBinding Gesture="Meta+Z" Command="{Binding UndoCommand}"/>
+        <KeyBinding Gesture="Meta+Shift+Z" Command="{Binding RedoCommand}"/>
         <KeyBinding Gesture="F4" Command="{Binding ToggleAllControlsCommand}"/>
     </Window.KeyBindings>
 
@@ -785,32 +791,31 @@
                              This is a custom control that renders the description grid,
                              supports selection, and fires Change/SelectedIndexChange events.
                         -->
-                        <views:DescriptionViewer 
-                            x:Name="descriptionViewer"
-                            DataContext="{Binding DescriptionViewerViewModel}"
-                        />
+                        <Grid IsVisible="{Binding IsDescriptionVisible}">
+                            <views:DescriptionViewer
+                                x:Name="descriptionViewer"
+                                DataContext="{Binding DescriptionViewerViewModel}"
+                            />
+                        </Grid>
 
                         <!-- Topology view panel (hidden by default, shown when radio button selected) -->
-                        <Grid x:Name="panelTopology" IsVisible="False"
+                        <Grid x:Name="panelTopology" IsVisible="{Binding IsTopologyVisible}"
                               ColumnDefinitions="*,Auto">
 
-                            <!-- PLACEHOLDER: mapViewerTopology
-                                 WinForms type: PurplePen.MapView.MapViewer
-                                 Displays the topology/ordering view of the course.
-                                 Configured with: ConstrainedScrolling=PinTop, MaxZoom=1,
-                                 MouseWheel=Scroll, MiddleButtonAutoDrag=false.
-                                 TODO: Implement as a custom Avalonia control sharing
-                                 the MapViewer rendering infrastructure. -->
-                            <Border x:Name="mapViewerTopology" Grid.Column="0"
-                                    Background="White" BorderBrush="LightGray" BorderThickness="1">
-                                <TextBlock Text="[mapViewerTopology placeholder]"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Foreground="Gray" FontStyle="Italic"/>
-                            </Border>
+                            <resx:MapViewer
+                                x:Name="mapViewerTopology"
+                                Grid.Column="0"
+                                MapDisplay="{Binding TopologyMapDisplay}"
+                                MapHighlights="{Binding TopologyMapHighlights}"
+                                FancyMouseActivity="TopologyViewer_MouseActivity"
+                                IsEnabled="{Binding IsTopologyEnabled}"
+                                SizeChanged="MapViewerTopology_SizeChanged"
+                            />
 
                             <!-- Vertical scroll bar for topology view -->
                             <ScrollBar x:Name="topologyScrollBar" Grid.Column="1"
                                        Orientation="Vertical"
+                                       IsVisible="False"
                                        AllowAutoHide="False"
                                        Minimum="0" Maximum="100" ViewportSize="20"/>
                         </Grid>
@@ -835,13 +840,15 @@
                                      HorizontalAlignment="Stretch"
                                      HorizontalContentAlignment="Center"
                                      Content="{resx:Localize MainFrame_radioButtonDescriptions_Text}"
-                                     IsChecked="True"/>
+                                     IsChecked="{Binding IsDescriptionSelected, Mode=TwoWay}"/>
                         <RadioButton x:Name="radioButtonTopology" Grid.Column="1"
                                      Theme="{DynamicResource ButtonRadioButton}"
                                      Classes="Small"
                                      HorizontalAlignment="Stretch"
                                      HorizontalContentAlignment="Center"
-                                     Content="{resx:Localize MainFrame_radioButtonTopology_Text}"/>
+                                     Content="{resx:Localize MainFrame_radioButtonTopology_Text}"
+                                     IsChecked="{Binding IsTopologyVisible, Mode=TwoWay}"
+                                     IsEnabled="{Binding IsTopologyEnabled}"/>
                     </Grid>
                 </Grid>
 

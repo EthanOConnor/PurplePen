@@ -26,6 +26,11 @@ public partial class MapViewer : UserControl
     public static readonly StyledProperty<IMapViewerHighlight[]?> MapHighlightsProperty =
             AvaloniaProperty.Register<MainWindow, IMapViewerHighlight[]?>(nameof(MapHighlights));
 
+    // If true, primary-button/touch drags pan the map instead of being routed
+    // as course-editing gestures. Used by mobile single-view hosts.
+    public static readonly StyledProperty<bool> PrimaryButtonPansProperty =
+            AvaloniaProperty.Register<MapViewer, bool>(nameof(PrimaryButtonPans));
+
     // The location of the mouse in world coordinates, or null if the mouse is not currently in the viewport.
     public static readonly DirectProperty<MapViewer, PointF?> MouseLocationProperty = 
             AvaloniaProperty.RegisterDirect<MapViewer, PointF?>(nameof(MouseLocation), map => map.MouseLocation);
@@ -91,6 +96,11 @@ public partial class MapViewer : UserControl
         set => SetValue(MapHighlightsProperty, value);
     }
 
+    public bool PrimaryButtonPans {
+        get => GetValue(PrimaryButtonPansProperty);
+        set => SetValue(PrimaryButtonPansProperty, value);
+    }
+
     public event EventHandler<FancyMouseEventArgs> FancyMouseActivity {
         add => AddHandler(FancyMouseActivityEvent, value);
         remove => RemoveHandler(FancyMouseActivityEvent, value);
@@ -109,6 +119,42 @@ public partial class MapViewer : UserControl
     public float ZoomFactor {
         get => panAndZoom.ZoomFactor;
         set => panAndZoom.ZoomFactor = value;
+    }
+
+    // Sets the view to show all currently assigned map content.
+    public void ShowAll(float maxZoomFactor = float.PositiveInfinity)
+    {
+        IMapDisplay? display = MapDisplay;
+        if (display == null)
+            return;
+
+        ShowRectangle(display.Bounds, maxZoomFactor);
+    }
+
+    // Sets the view to show the given world-coordinate rectangle.
+    public void ShowRectangle(RectangleF rectangle, float maxZoomFactor = float.PositiveInfinity)
+    {
+        const double marginPixels = 8.0;
+        const float logicalPixelsPerMm = 96.0F / 25.4F;
+
+        if (rectangle.IsEmpty || rectangle.Width <= 0 || rectangle.Height <= 0)
+            return;
+        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+            return;
+
+        double usableWidth = Math.Max(1.0, Bounds.Width - 2 * marginPixels);
+        double usableHeight = Math.Max(1.0, Bounds.Height - 2 * marginPixels);
+        double zoomForWidth = usableWidth / (rectangle.Width * logicalPixelsPerMm);
+        double zoomForHeight = usableHeight / (rectangle.Height * logicalPixelsPerMm);
+        float zoomFactor = (float)Math.Min(zoomForWidth, zoomForHeight);
+
+        if (maxZoomFactor > 0)
+            zoomFactor = Math.Min(zoomFactor, maxZoomFactor);
+        if (zoomFactor <= 0 || float.IsNaN(zoomFactor) || float.IsInfinity(zoomFactor))
+            return;
+
+        panAndZoom.ZoomFactor = zoomFactor;
+        panAndZoom.CenterPoint = new Point(rectangle.Left + rectangle.Width / 2.0, rectangle.Top + rectangle.Height / 2.0);
     }
 
     PointF? _mouseLocation;  // Backing field for MouseLocation property. Only change via property setting to ensure change notifications.
@@ -247,9 +293,11 @@ public partial class MapViewer : UserControl
     private void panAndZoom_MouseActivity(object? sender, BasicMouseEventArgs e)
     {
         if (e.BasicAction == BasicMouseAction.Down &&
-            (e.Button == MouseButton.Right || e.Button == MouseButton.Middle))
+            (e.Button == MouseButton.Right || e.Button == MouseButton.Middle ||
+             (PrimaryButtonPans && e.Button == MouseButton.Left)))
         {
-            // Middle and right mouse buttons always pan the map.
+            // Middle and right mouse buttons always pan the map. Mobile hosts
+            // can opt into primary-button panning for direct touch input.
             panAndZoom.BeginPanning(e.LogicalPixelLocation, e.Button);
         }
         else {

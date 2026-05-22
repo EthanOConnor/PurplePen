@@ -64,6 +64,21 @@ namespace PurplePen.ViewModels
         private IMapViewerHighlight[]? mapHighlights;
 
         [ObservableProperty]
+        private MapDisplay? topologyMapDisplay;
+
+        [ObservableProperty]
+        private IMapViewerHighlight[]? topologyMapHighlights;
+
+        [ObservableProperty]
+        private bool isTopologyEnabled;
+
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(IsDescriptionVisible)), NotifyPropertyChangedFor(nameof(IsDescriptionSelected))]
+        private bool isTopologyVisible;
+
+        [ObservableProperty]
+        private int topologyFitRevision;
+
+        [ObservableProperty]
         private DescriptionViewerViewModel descriptionViewerViewModel = new DescriptionViewerViewModel();
 
         [ObservableProperty]
@@ -128,6 +143,18 @@ namespace PurplePen.ViewModels
             }
         }
 
+        public bool IsDescriptionVisible {
+            get { return !IsTopologyVisible; }
+        }
+
+        public bool IsDescriptionSelected {
+            get { return !IsTopologyVisible; }
+            set {
+                if (value)
+                    IsTopologyVisible = false;
+            }
+        }
+
         #region State change notifications.
 
         /// <summary>
@@ -142,6 +169,12 @@ namespace PurplePen.ViewModels
             if (!updatingTabs && value >= 0 && value < TabNames.Count) {
                 controller.SelectTab(value);
             }
+        }
+
+        partial void OnIsTopologyVisibleChanged(bool value)
+        {
+            if (value)
+                TopologyFitRevision++;
         }
 
         #endregion
@@ -165,14 +198,14 @@ namespace PurplePen.ViewModels
                 UpdateTabs();
                 UpdateCourse();
                 UpdateDescription();
+                UpdateTopology();
                 UpdateSelection();
                 UpdateSelectionPanel();
                 UpdateHighlight();
+                UpdateTopologyHighlight();
                 CoursePartBannerViewModel.UpdatePartBanner();
 #if !PORTING
-                UpdateTopology();
                 UpdatePrintArea();
-                UpdateTopologyHighlight();
                 UpdateCustomSymbolText();
                 CheckForMissingFonts();
                 CheckForNonRenderableObjects(true, false);
@@ -312,6 +345,31 @@ namespace PurplePen.ViewModels
             DescriptionViewerViewModel.DescriptionData = descriptionData;
         }
 
+        // Update the control-ordering topology view with data from the controller.
+        void UpdateTopology()
+        {
+            if (controller == null)
+                return;   // happens in design mode, for example.
+
+            MapDisplay? display = TopologyMapDisplay;
+            if (display == null) {
+                display = new MapDisplay();
+                display.SetMapFile(MapType.None, null);
+                display.AntiAlias = false;
+                display.Printing = true;
+                TopologyMapDisplay = display;
+            }
+
+            CourseLayout topologyCourseLayout = controller.GetTopologyLayout();
+            display.SetCourse(topologyCourseLayout);
+
+            IsTopologyEnabled = (topologyCourseLayout != null);
+            if (!IsTopologyEnabled && IsTopologyVisible)
+                IsTopologyVisible = false;
+
+            TopologyFitRevision++;
+        }
+
         // Update the selected line.
         void UpdateSelection()
         {
@@ -339,6 +397,15 @@ namespace PurplePen.ViewModels
                 return;   // happens in design mode, for example.
 
             this.MapHighlights = controller.GetHighlights(Pane.Map);
+        }
+
+        // Update the highlighted controls in the topology pane.
+        void UpdateTopologyHighlight()
+        {
+            if (controller == null)
+                return;   // happens in design mode, for example.
+
+            this.TopologyMapHighlights = controller.GetHighlights(Pane.Topology);
         }
 
         #endregion // State updating on idle.
@@ -392,6 +459,53 @@ namespace PurplePen.ViewModels
 
         public void MapViewerRightButtonCancelDrag()
         { controller?.RightButtonCancelDrag(Pane.Map); }
+
+        public void TopologyViewerMouseMove(PointF? location, float pixelSize)
+        {
+            if (location.HasValue && controller != null) {
+                controller.MouseMoved(Pane.Topology, location.Value, pixelSize);
+                MapMousePointerShape = controller.GetMouseCursor(Pane.Topology, location.Value, pixelSize);
+            }
+#if PORTING
+            // TODO: Deal with tool tips.
+#endif
+        }
+
+        public DragAction TopologyViewerLeftButtonDown(PointF location, float pixelSize)
+        { return controller?.LeftButtonDown(Pane.Topology, location, pixelSize) ?? DragAction.None; }
+
+        public DragAction TopologyViewerRightButtonDown(PointF location, float pixelSize)
+        { return controller?.RightButtonDown(Pane.Topology, location, pixelSize) ?? DragAction.None; }
+
+        public void TopologyViewerLeftButtonUp(PointF location, float pixelSize)
+        { controller?.LeftButtonUp(Pane.Topology, location, pixelSize); }
+
+        public void TopologyViewerRightButtonUp(PointF location, float pixelSize)
+        { controller?.RightButtonUp(Pane.Topology, location, pixelSize); }
+
+        public async Task TopologyViewerLeftButtonClick(PointF location, float pixelSize)
+        { await controller?.LeftButtonClick(Pane.Topology, location, pixelSize)!; }
+
+        public async Task TopologyViewerRightButtonClick(PointF location, float pixelSize)
+        { await controller?.RightButtonClick(Pane.Topology, location, pixelSize)!; }
+
+        public void TopologyViewerLeftButtonDrag(PointF location, PointF locationStart, float pixelSize)
+        { controller?.LeftButtonDrag(Pane.Topology, location, locationStart, pixelSize); }
+
+        public void TopologyViewerRightButtonDrag(PointF location, PointF locationStart, float pixelSize)
+        { controller?.RightButtonDrag(Pane.Topology, location, locationStart, pixelSize); }
+
+        public async Task TopologyViewerLeftButtonEndDrag(PointF location, PointF locationStart, float pixelSize)
+        { await controller?.LeftButtonEndDrag(Pane.Topology, location, locationStart, pixelSize)!; }
+
+        public async Task TopologyViewerRightButtonEndDrag(PointF location, PointF locationStart, float pixelSize)
+        { await controller?.RightButtonEndDrag(Pane.Topology, location, locationStart, pixelSize)!; }
+
+        public void TopologyViewerLeftButtonCancelDrag()
+        { controller?.LeftButtonCancelDrag(Pane.Topology); }
+
+        public void TopologyViewerRightButtonCancelDrag()
+        { controller?.RightButtonCancelDrag(Pane.Topology); }
 
         #endregion
 

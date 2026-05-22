@@ -34,7 +34,7 @@ namespace AvPurplePen
         {
             AvaloniaXamlLoader.Load(this);
 
-#if DEBUG
+#if DEBUG && !IOS
             this.AttachDeveloperTools();
 #endif
             // Register our custom color scheme with the SemiTheme so its
@@ -59,6 +59,9 @@ namespace AvPurplePen
                 };
                 desktop.MainWindow = mainWindow;
                 App.MainWindow = mainWindow;
+            }
+            else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView) {
+                singleView.MainView = new MobileMainView();
             }
 
             base.OnFrameworkInitializationCompleted();

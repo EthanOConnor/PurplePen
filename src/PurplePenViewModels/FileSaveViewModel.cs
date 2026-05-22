@@ -25,6 +25,11 @@ namespace PurplePen.ViewModels
         public string? InitialDirectory { get; set; }
 
         /// <summary>
+        /// The initial file name to suggest, or null to use the platform default.
+        /// </summary>
+        public string? SuggestedFileName { get; set; }
+
+        /// <summary>
         /// Whether to show an overwrite confirmation prompt if the user selects an existing file.
         /// </summary>
         public bool ShowOverwritePrompt { get; set; } = true;

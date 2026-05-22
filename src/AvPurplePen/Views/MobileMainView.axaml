@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:PurplePen.ViewModels"
+             xmlns:local="using:AvPurplePen"
+             mc:Ignorable="d"
+             d:DesignWidth="390"
+             d:DesignHeight="844"
+             x:Class="AvPurplePen.Views.MobileMainView"
+             x:DataType="vm:MainWindowViewModel"
+             TopLevel.AutoSafeAreaPadding="True"
+             Background="#F9F6F1">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,*,Auto"
+              Margin="10,8"
+              ColumnSpacing="8">
+            <Button x:Name="chooseEventButton"
+                    Grid.Column="0"
+                    Content="Purple Pen"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    MinHeight="44"
+                    Click="ChooseEventButton_Click"/>
+            <Button x:Name="chooseMapButton"
+                    Grid.Column="1"
+                    Content="Map"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    MinHeight="44"
+                    Click="ChooseMapButton_Click"/>
+            <Button x:Name="loadButton"
+                    Grid.Column="2"
+                    Content="Load"
+                    MinWidth="72"
+                    MinHeight="44"
+                    HorizontalContentAlignment="Center"
+                    Click="LoadButton_Click"/>
+        </Grid>
+
+        <Grid Grid.Row="1"
+              RowDefinitions="*,180"
+              RowSpacing="6"
+              Margin="10,0,10,0">
+            <Border Grid.Row="0"
+                    Background="White"
+                    BorderBrush="{DynamicResource SemiGrey3Color}"
+                    BorderThickness="1"
+                    ClipToBounds="True">
+                <local:MapViewer x:Name="mapViewer"
+                                 MapDisplay="{Binding MapDisplay}"
+                                 MapHighlights="{Binding MapHighlights}"
+                                 MouseLocation="{Binding MouseLocationInMap, Mode=OneWayToSource}"
+                                 ZoomFactor="{Binding MapZoomFactor, Mode=TwoWay}"
+                                 PrimaryButtonPans="True"
+                                 FancyMouseActivity="MapViewer_MouseActivity"
+                                 SizeChanged="MapViewer_SizeChanged"/>
+            </Border>
+
+            <Border Grid.Row="1"
+                    Background="White"
+                    BorderBrush="{DynamicResource SemiGrey3Color}"
+                    BorderThickness="1"
+                    ClipToBounds="True">
+                <local:DescriptionViewer DataContext="{Binding DescriptionViewerViewModel}"/>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="statusText"
+                   Grid.Row="2"
+                   Margin="10,6,10,10"
+                   TextWrapping="Wrap"
+                   FontSize="12"
+                   Foreground="#222222"/>
+    </Grid>
+</UserControl>

@@ -261,6 +261,7 @@ namespace AvPurplePen
                 Title = viewModel.Title,
                 FileTypeChoices = fileTypes,
                 DefaultExtension = defaultExtension,
+                SuggestedFileName = viewModel.SuggestedFileName,
                 ShowOverwritePrompt = viewModel.ShowOverwritePrompt,
             };
 

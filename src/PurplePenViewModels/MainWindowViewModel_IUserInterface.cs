@@ -201,7 +201,14 @@ namespace PurplePen.ViewModels
 
         public async Task<bool> FindMissingMapFile(string missingMapFile)
         {
+#if PORTING
+            // The Avalonia port can continue without a map; mobile may then
+            // attach the separately imported map file after the event loads.
+            await Task.CompletedTask;
+            return false;
+#else
             throw new NotImplementedException();
+#endif
         }
 
         public bool GetCurrentLocation(out PointF location, out float pixelSize)
@@ -234,7 +241,9 @@ namespace PurplePen.ViewModels
 
         public void ShowTopologyView()
         {
-            throw new NotImplementedException();
+            UpdateTopology();
+            if (IsTopologyEnabled)
+                IsTopologyVisible = true;
         }
 
     }

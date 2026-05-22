@@ -35,6 +35,7 @@
   <ItemGroup>
     <Content Include="symbols.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishFolderType>Assembly</PublishFolderType>
       <SubType>Designer</SubType>
     </Content>
   </ItemGroup>
@@ -170,6 +171,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="fonts\**\*.*">
+      <PublishFolderType>Assembly</PublishFolderType>
+    </None>
     <None Update="fonts\Roboto-Black.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
