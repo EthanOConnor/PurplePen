@@ -91,7 +91,12 @@
     <PdfConverterOutputDir>..\PdfConverter\bin\$(Configuration)\net10.0\</PdfConverterOutputDir>
   </PropertyGroup>
 
+  <Target Name="RestorePdfConverter" BeforeTargets="Restore">
+    <MSBuild Projects="..\PdfConverter\PdfConverter.csproj" Targets="Restore" Properties="Configuration=$(Configuration);TargetFramework=net10.0;RuntimeIdentifier=;SelfContained=;PublishDir=;PublishReadyToRun=" />
+  </Target>
+
   <Target Name="BuildPdfConverter" BeforeTargets="Build;Publish">
+    <Error Condition="!Exists('..\PdfConverter\obj\project.assets.json')" Text="PdfConverter has not been restored. Run dotnet restore AvPurplePen/AvPurplePen.csproj before building with --no-restore." />
     <MSBuild Projects="..\PdfConverter\PdfConverter.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0;RuntimeIdentifier=;SelfContained=;PublishDir=;PublishReadyToRun=" />
   </Target>
 
