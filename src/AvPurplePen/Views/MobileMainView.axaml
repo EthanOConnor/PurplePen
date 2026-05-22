@@ -9,7 +9,7 @@
              d:DesignHeight="844"
              x:Class="AvPurplePen.Views.MobileMainView"
              x:DataType="vm:MainWindowViewModel"
-             TopLevel.AutoSafeAreaPadding="True"
+             TopLevel.AutoSafeAreaPadding="False"
              Background="#F2EFE7">
 
     <UserControl.Styles>

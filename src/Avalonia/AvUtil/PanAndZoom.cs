@@ -33,6 +33,14 @@ namespace AvUtil
         MouseButton endPanningButton;                           // Which mouse button ends panning.
         Point lastPanScrollPoint;								// last point we panned to, in logical pixels
 
+        private readonly Dictionary<IPointer, Point> activeTouchPoints = new Dictionary<IPointer, Point>();
+        private IPointer? touchPrimaryMousePointer;
+        private bool pinchInProgress = false;
+        private bool suppressTouchInput = false;
+        private float pinchStartZoom = 1.0F;
+        private double pinchStartDistance = 1.0;
+        private Point pinchWorldAtCenter;
+
         // This event reports basic mouse activity (down/move/up) in both logical pixel coordinates and world coordinates. 
         public static readonly RoutedEvent<BasicMouseEventArgs> BasicMouseActivityEvent =
             RoutedEvent.Register<PanAndZoom, BasicMouseEventArgs>(
@@ -180,6 +188,10 @@ namespace AvUtil
             base.OnPointerPressed(e);
 
             PointerPoint pointer = e.GetCurrentPoint(this);
+            if (HandleTouchPressed(e, pointer)) {
+                return;
+            }
+
             PointerPointProperties props = pointer.Properties;
             MouseButton mouseButton = props.PointerUpdateKind.GetMouseButton();
 
@@ -189,6 +201,10 @@ namespace AvUtil
 
             BasicMouseEventArgs eventArgs = new BasicMouseEventArgs(BasicMouseActivityEvent, this, mouseButton, BasicMouseAction.Down, pointer.Position, worldPos, e.Timestamp);
             RaiseEvent(eventArgs);
+
+            if (pointer.Pointer.Type == PointerType.Touch) {
+                touchPrimaryMousePointer = pointer.Pointer;
+            }
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -196,6 +212,10 @@ namespace AvUtil
             base.OnPointerReleased(e);
 
             PointerPoint pointer = e.GetCurrentPoint(this);
+            if (HandleTouchReleased(e, pointer)) {
+                return;
+            }
+
             PointerPointProperties props = pointer.Properties;
             MouseButton mouseButton = props.PointerUpdateKind.GetMouseButton();
 
@@ -209,6 +229,10 @@ namespace AvUtil
             else {
                 BasicMouseEventArgs eventArgs = new BasicMouseEventArgs(BasicMouseActivityEvent, this, mouseButton, BasicMouseAction.Up, pointer.Position, worldPos, e.Timestamp);
                 RaiseEvent(eventArgs);
+            }
+
+            if (pointer.Pointer.Type == PointerType.Touch) {
+                touchPrimaryMousePointer = null;
             }
         }
 
@@ -236,6 +260,10 @@ namespace AvUtil
             base.OnPointerMoved(e);
 
             PointerPoint pointer = e.GetCurrentPoint(this);
+            if (HandleTouchMoved(e, pointer)) {
+                return;
+            }
+
             PointerPointProperties props = pointer.Properties;
             Point worldPos = PixelToWorld(pointer.Position);
 
@@ -283,6 +311,251 @@ namespace AvUtil
 
             // Mark the event as handled
             e.Handled = true;
+        }
+
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            base.OnPointerCaptureLost(e);
+
+            if (e.Pointer.Type == PointerType.Touch && activeTouchPoints.ContainsKey(e.Pointer)) {
+                if (ReferenceEquals(touchPrimaryMousePointer, e.Pointer)) {
+                    CancelTouchMouseAction(0);
+                }
+
+                activeTouchPoints.Remove(e.Pointer);
+                if (activeTouchPoints.Count < 2) {
+                    pinchInProgress = false;
+                }
+                if (activeTouchPoints.Count == 0) {
+                    suppressTouchInput = false;
+                    touchPrimaryMousePointer = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Tracks a touch press and starts pinch zooming as soon as two touches are active.
+        /// </summary>
+        /// <param name="e">The pointer press details.</param>
+        /// <param name="pointer">The current pointer point.</param>
+        /// <returns>True if the touch path handled the event.</returns>
+        private bool HandleTouchPressed(PointerPressedEventArgs e, PointerPoint pointer)
+        {
+            if (pointer.Pointer.Type != PointerType.Touch) {
+                return false;
+            }
+
+            activeTouchPoints[pointer.Pointer] = pointer.Position;
+            pointer.Pointer.Capture(this);
+
+            if (suppressTouchInput || activeTouchPoints.Count >= 2) {
+                BeginPinch(e.Timestamp);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Updates active touch positions and applies pinch zooming when appropriate.
+        /// </summary>
+        /// <param name="e">The pointer move details.</param>
+        /// <param name="pointer">The current pointer point.</param>
+        /// <returns>True if the touch path handled the event.</returns>
+        private bool HandleTouchMoved(PointerEventArgs e, PointerPoint pointer)
+        {
+            if (pointer.Pointer.Type != PointerType.Touch || !activeTouchPoints.ContainsKey(pointer.Pointer)) {
+                return false;
+            }
+
+            activeTouchPoints[pointer.Pointer] = pointer.Position;
+
+            if (pinchInProgress) {
+                UpdatePinchZoom();
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                return true;
+            }
+
+            if (suppressTouchInput || activeTouchPoints.Count >= 2) {
+                BeginPinch(e.Timestamp);
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Removes touch contacts and suppresses normal mouse-up synthesis after a pinch.
+        /// </summary>
+        /// <param name="e">The pointer release details.</param>
+        /// <param name="pointer">The current pointer point.</param>
+        /// <returns>True if the touch path handled the event.</returns>
+        private bool HandleTouchReleased(PointerReleasedEventArgs e, PointerPoint pointer)
+        {
+            if (pointer.Pointer.Type != PointerType.Touch || !activeTouchPoints.ContainsKey(pointer.Pointer)) {
+                return false;
+            }
+
+            bool handledAsTouchGesture = pinchInProgress || suppressTouchInput || activeTouchPoints.Count >= 2;
+            RemoveTouchPointer(pointer.Pointer);
+
+            if (handledAsTouchGesture) {
+                e.PreventGestureRecognition();
+                e.Handled = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Removes a tracked touch contact and resets touch state after the last contact ends.
+        /// </summary>
+        /// <param name="pointer">The touch pointer to remove.</param>
+        private void RemoveTouchPointer(IPointer pointer)
+        {
+            activeTouchPoints.Remove(pointer);
+
+            if (ReferenceEquals(pointer.Captured, this)) {
+                pointer.Capture(null);
+            }
+
+            if (activeTouchPoints.Count < 2) {
+                pinchInProgress = false;
+            }
+
+            if (activeTouchPoints.Count == 0) {
+                suppressTouchInput = false;
+                touchPrimaryMousePointer = null;
+            }
+        }
+
+        /// <summary>
+        /// Starts or restarts a pinch gesture from the first two active touch contacts.
+        /// </summary>
+        /// <param name="timestamp">The current event timestamp.</param>
+        private void BeginPinch(ulong timestamp)
+        {
+            Point firstTouch;
+            Point secondTouch;
+            double distance;
+
+            CancelTouchMouseAction(timestamp);
+            suppressTouchInput = true;
+
+            if (!TryGetTwoTouchPoints(out firstTouch, out secondTouch)) {
+                return;
+            }
+
+            distance = TouchDistance(firstTouch, secondTouch);
+            if (distance < 2.0) {
+                return;
+            }
+
+            pinchInProgress = true;
+            pinchStartDistance = distance;
+            pinchStartZoom = ZoomFactor;
+            pinchWorldAtCenter = PixelToWorld(TouchMidpoint(firstTouch, secondTouch));
+        }
+
+        /// <summary>
+        /// Cancels any mouse-style interaction that started before the pinch was recognized.
+        /// </summary>
+        /// <param name="timestamp">The current event timestamp.</param>
+        private void CancelTouchMouseAction(ulong timestamp)
+        {
+            if (touchPrimaryMousePointer == null && !panningInProgress) {
+                return;
+            }
+
+            panningInProgress = false;
+            touchPrimaryMousePointer = null;
+
+            BasicMouseEventArgs eventArgs = new BasicMouseEventArgs(BasicMouseActivityEvent, this, MouseButton.Left, BasicMouseAction.Cancel, new Point(), new Point(), timestamp);
+            RaiseEvent(eventArgs);
+        }
+
+        /// <summary>
+        /// Applies the current pinch span and focus point to the viewport.
+        /// </summary>
+        private void UpdatePinchZoom()
+        {
+            Point firstTouch;
+            Point secondTouch;
+
+            if (!TryGetTwoTouchPoints(out firstTouch, out secondTouch)) {
+                return;
+            }
+
+            double distance = TouchDistance(firstTouch, secondTouch);
+            if (distance < 2.0 || pinchStartDistance < 2.0) {
+                return;
+            }
+
+            float newZoom = pinchStartZoom * (float)(distance / pinchStartDistance);
+            Point centerPixel = TouchMidpoint(firstTouch, secondTouch);
+
+            ZoomFactor = newZoom;
+
+            Point currentWorldAtCenter = PixelToWorld(centerPixel);
+            CenterPoint = new Point(CenterPoint.X + pinchWorldAtCenter.X - currentWorldAtCenter.X,
+                                    CenterPoint.Y + pinchWorldAtCenter.Y - currentWorldAtCenter.Y);
+        }
+
+        /// <summary>
+        /// Gets the first two tracked touch locations.
+        /// </summary>
+        /// <param name="firstTouch">The first touch location.</param>
+        /// <param name="secondTouch">The second touch location.</param>
+        /// <returns>True if two touch locations are available.</returns>
+        private bool TryGetTwoTouchPoints(out Point firstTouch, out Point secondTouch)
+        {
+            int index = 0;
+            firstTouch = new Point();
+            secondTouch = new Point();
+
+            foreach (KeyValuePair<IPointer, Point> entry in activeTouchPoints) {
+                if (index == 0) {
+                    firstTouch = entry.Value;
+                }
+                else {
+                    secondTouch = entry.Value;
+                    return true;
+                }
+
+                ++index;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Calculates the logical-pixel distance between two touch locations.
+        /// </summary>
+        /// <param name="firstTouch">The first touch location.</param>
+        /// <param name="secondTouch">The second touch location.</param>
+        /// <returns>The distance between the touch locations.</returns>
+        private static double TouchDistance(Point firstTouch, Point secondTouch)
+        {
+            double dx = firstTouch.X - secondTouch.X;
+            double dy = firstTouch.Y - secondTouch.Y;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <summary>
+        /// Calculates the midpoint between two touch locations.
+        /// </summary>
+        /// <param name="firstTouch">The first touch location.</param>
+        /// <param name="secondTouch">The second touch location.</param>
+        /// <returns>The midpoint between the touch locations.</returns>
+        private static Point TouchMidpoint(Point firstTouch, Point secondTouch)
+        {
+            return new Point((firstTouch.X + secondTouch.X) / 2.0, (firstTouch.Y + secondTouch.Y) / 2.0);
         }
 
         float ScaleFactor {
@@ -431,7 +704,8 @@ namespace AvUtil
             Move,      // mouse was moved
             Up,        // mouse button released
             Enter,     // mouse entered the control
-            Leave      // mouse left the control
+            Leave,     // mouse left the control
+            Cancel     // mouse-style interaction was cancelled by a platform gesture
         }
 
         // The information sent with a mouse event. 

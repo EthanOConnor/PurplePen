@@ -317,6 +317,10 @@ public partial class MapViewer : UserControl
             case BasicMouseAction.Leave:
                 HandleMouseLeave(e);
                 break;
+            case BasicMouseAction.Cancel:
+                CancelAllDrags();
+                DisableHoverTimer();
+                break;
             }
         }
     }

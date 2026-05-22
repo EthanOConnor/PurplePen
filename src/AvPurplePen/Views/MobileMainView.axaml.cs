@@ -4,6 +4,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -40,6 +41,8 @@ namespace AvPurplePen.Views
         private double requestedSheetHeight = LoadedSheetHeight;
         private Flyout? courseFlyout;
         private Flyout? filesFlyout;
+        private IInsetsManager? insetsManager;
+        private Thickness safeAreaPadding = new Thickness();
 
         private const double LoadedSheetHeight = 245;
         private const double EmptySheetHeight = 330;
@@ -74,7 +77,9 @@ namespace AvPurplePen.Views
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnAttachedToVisualTree(e);
-            MobileTopLevelProvider.TopLevel = TopLevel.GetTopLevel(this);
+            TopLevel? topLevel = TopLevel.GetTopLevel(this);
+            MobileTopLevelProvider.TopLevel = topLevel;
+            AttachInsetsManager(topLevel);
         }
 
         /// <summary>
@@ -83,6 +88,8 @@ namespace AvPurplePen.Views
         /// <param name="e">Visual tree attachment details.</param>
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
+            DetachInsetsManager();
+
             if (ReferenceEquals(MobileTopLevelProvider.TopLevel, TopLevel.GetTopLevel(this))) {
                 MobileTopLevelProvider.TopLevel = null;
             }
@@ -224,6 +231,57 @@ namespace AvPurplePen.Views
         }
 
         /// <summary>
+        /// Starts listening to safe-area inset changes for this top level.
+        /// </summary>
+        /// <param name="topLevel">The attached top level.</param>
+        private void AttachInsetsManager(TopLevel? topLevel)
+        {
+            DetachInsetsManager();
+
+            insetsManager = topLevel?.InsetsManager;
+            if (insetsManager != null) {
+                safeAreaPadding = insetsManager.SafeAreaPadding;
+                insetsManager.SafeAreaChanged += InsetsManager_SafeAreaChanged;
+            }
+            else {
+                safeAreaPadding = new Thickness();
+            }
+
+            ApplySafeAreaInsets();
+        }
+
+        /// <summary>
+        /// Stops listening to safe-area inset changes.
+        /// </summary>
+        private void DetachInsetsManager()
+        {
+            if (insetsManager != null) {
+                insetsManager.SafeAreaChanged -= InsetsManager_SafeAreaChanged;
+                insetsManager = null;
+            }
+        }
+
+        /// <summary>
+        /// Updates mobile overlays when the platform safe area changes.
+        /// </summary>
+        /// <param name="sender">The inset manager.</param>
+        /// <param name="e">The safe-area change details.</param>
+        private void InsetsManager_SafeAreaChanged(object? sender, SafeAreaChangedArgs e)
+        {
+            safeAreaPadding = e.SafeAreaPadding;
+            ApplySafeAreaInsets();
+        }
+
+        /// <summary>
+        /// Keeps controls out of unsafe regions while drawing the map and sheet edge-to-edge.
+        /// </summary>
+        private void ApplySafeAreaInsets()
+        {
+            topBar.Margin = new Thickness(10, safeAreaPadding.Top + 10, 10, 0);
+            SetSheetHeight(requestedSheetHeight, false);
+        }
+
+        /// <summary>
         /// Routes read-only map gestures: drag pans the map and tap selects a course object.
         /// </summary>
         /// <param name="sender">The event source.</param>
@@ -268,7 +326,7 @@ namespace AvPurplePen.Views
 
             draggingSheet = true;
             sheetDragStartY = point.Position.Y;
-            sheetDragStartHeight = bottomSheet.Height;
+            sheetDragStartHeight = requestedSheetHeight;
             e.Pointer.Capture(sheetDragSurface);
             e.Handled = true;
         }
@@ -650,7 +708,7 @@ namespace AvPurplePen.Views
         private void SetSheetHeight(double height, bool remember = true)
         {
             double clampedHeight = ClampSheetHeight(height);
-            bottomSheet.Height = clampedHeight;
+            bottomSheet.Height = clampedHeight + BottomSurfaceExtension();
 
             if (remember) {
                 requestedSheetHeight = clampedHeight;
@@ -686,7 +744,25 @@ namespace AvPurplePen.Views
             }
 
             double minimumHeight = hasLoadedDocument ? LoadedMinimumSheetHeight : EmptyMinimumSheetHeight;
-            return Math.Max(minimumHeight, rootHeight - SheetTopClearance);
+            return Math.Max(minimumHeight, rootHeight - BottomSurfaceExtension() - TopControlClearance());
+        }
+
+        /// <summary>
+        /// Gets the extra bottom height used to let the sheet surface paint behind the home indicator.
+        /// </summary>
+        /// <returns>The bottom safe-area extension.</returns>
+        private double BottomSurfaceExtension()
+        {
+            return Math.Max(0, safeAreaPadding.Bottom);
+        }
+
+        /// <summary>
+        /// Gets the top clearance needed to keep the floating map controls usable.
+        /// </summary>
+        /// <returns>The clearance from the top edge.</returns>
+        private double TopControlClearance()
+        {
+            return Math.Max(SheetTopClearance, safeAreaPadding.Top + 58);
         }
 
         /// <summary>
