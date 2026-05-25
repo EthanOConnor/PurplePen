@@ -30,6 +30,8 @@ namespace AvPurplePen.Views
     public partial class MobileMainView : UserControl
     {
         private readonly MobileDocumentStore documentStore = new MobileDocumentStore();
+        private readonly DeviceHeadingService headingService = new DeviceHeadingService();
+        private static readonly Avalonia.Media.FontFamily DescriptionSheetFontFamily = new Avalonia.Media.FontFamily("avares://AvPurplePen/Assets/DescriptionFonts#Roboto Condensed");
         private readonly MainWindowViewModel viewModel;
         private readonly Controller controller;
         private bool hasLoadedDocument;
@@ -43,12 +45,26 @@ namespace AvPurplePen.Views
         private Flyout? filesFlyout;
         private IInsetsManager? insetsManager;
         private Thickness safeAreaPadding = new Thickness();
+        private HeadingMode headingMode = HeadingMode.MagneticNorthUp;
 
         private const double LoadedSheetHeight = 245;
         private const double EmptySheetHeight = 330;
-        private const double LoadedMinimumSheetHeight = 132;
+        private const double LoadedMinimumSheetHeight = 24;
         private const double EmptyMinimumSheetHeight = 290;
         private const double SheetTopClearance = 70;
+        private const float SelectedControlViewSize = 28.0F;
+        private const float SelectedControlViewPadding = 6.0F;
+        private const float SelectedControlMaxZoom = 5.0F;
+        private const double FloatingControlMargin = 12.0;
+        private const double HeadingButtonSize = 50.0;
+        private const double CoursePickerWidth = 250.0;
+
+        private enum HeadingMode
+        {
+            MagneticNorthUp,
+            SelectedControlToNextUp,
+            CurrentBearingUp
+        }
 
         /// <summary>
         /// Creates the mobile root view and its controller.
@@ -65,6 +81,7 @@ namespace AvPurplePen.Views
             viewModel.PropertyChanged += ViewModel_PropertyChanged;
             viewModel.TabNames.CollectionChanged += TabNames_CollectionChanged;
             viewModel.DescriptionViewerViewModel.PropertyChanged += DescriptionViewerViewModel_PropertyChanged;
+            headingService.HeadingChanged += HeadingService_HeadingChanged;
 
             SetSheetHeight(EmptySheetHeight);
             UpdateStatus(null, "Choose a Purple Pen file and its map.");
@@ -89,6 +106,7 @@ namespace AvPurplePen.Views
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             DetachInsetsManager();
+            headingService.Stop();
 
             if (ReferenceEquals(MobileTopLevelProvider.TopLevel, TopLevel.GetTopLevel(this))) {
                 MobileTopLevelProvider.TopLevel = null;
@@ -189,6 +207,17 @@ namespace AvPurplePen.Views
         }
 
         /// <summary>
+        /// Advances the mobile map heading mode.
+        /// </summary>
+        /// <param name="sender">The event source.</param>
+        /// <param name="e">The event arguments.</param>
+        private void HeadingButton_Click(object? sender, RoutedEventArgs e)
+        {
+            headingMode = NextHeadingMode(headingMode);
+            ApplyHeadingMode();
+        }
+
+        /// <summary>
         /// Opens course selection from the course name box in the description sheet.
         /// </summary>
         /// <param name="sender">The description viewer.</param>
@@ -196,6 +225,16 @@ namespace AvPurplePen.Views
         private void DescriptionViewer_CourseNameTapped(object? sender, EventArgs e)
         {
             ShowCoursePicker(descriptionViewer);
+        }
+
+        /// <summary>
+        /// Focuses the map after the user taps a course-object row in the description sheet.
+        /// </summary>
+        /// <param name="sender">The description viewer.</param>
+        /// <param name="e">The event arguments.</param>
+        private void DescriptionViewer_CourseObjectLineTapped(object? sender, EventArgs e)
+        {
+            Dispatcher.UIThread.Post(UpdateAfterDescriptionSelection);
         }
 
         /// <summary>
@@ -306,6 +345,7 @@ namespace AvPurplePen.Views
                 if (hasLoadedDocument && e.Button == MouseButton.Left) {
                     await viewModel.MapViewerLeftButtonClick(location, pixelSize);
                     UpdateAfterControllerInteraction();
+                    ApplyHeadingModeAfterSelectionChanged();
                     RevealSheetForSelection();
                 }
                 break;
@@ -357,6 +397,7 @@ namespace AvPurplePen.Views
         {
             draggingSheet = false;
             e.Pointer.Capture(null);
+            FocusMapOnSelection();
             e.Handled = true;
         }
 
@@ -428,6 +469,7 @@ namespace AvPurplePen.Views
                 hasLoadedDocument = true;
                 ApplySelectedMapIfNeeded(pair);
                 UpdateAfterControllerInteraction();
+                ApplyHeadingMode();
                 fitMapWhenReady = true;
                 Dispatcher.UIThread.Post(FitMapToContent);
                 SetSheetHeight(LoadedSheetHeight);
@@ -564,13 +606,245 @@ namespace AvPurplePen.Views
         }
 
         /// <summary>
+        /// Gets the next heading mode in the mobile heading cycle.
+        /// </summary>
+        /// <param name="currentMode">The current heading mode.</param>
+        /// <returns>The next heading mode.</returns>
+        private static HeadingMode NextHeadingMode(HeadingMode currentMode)
+        {
+            switch (currentMode) {
+            case HeadingMode.MagneticNorthUp:
+                return HeadingMode.SelectedControlToNextUp;
+
+            case HeadingMode.SelectedControlToNextUp:
+                return HeadingMode.CurrentBearingUp;
+
+            default:
+                return HeadingMode.MagneticNorthUp;
+            }
+        }
+
+        /// <summary>
+        /// Applies the current mobile heading mode to the map viewer.
+        /// </summary>
+        private void ApplyHeadingMode()
+        {
+            switch (headingMode) {
+            case HeadingMode.MagneticNorthUp:
+                headingService.Stop();
+                mapViewer.BearingUpDegrees = 0.0F;
+                break;
+
+            case HeadingMode.SelectedControlToNextUp:
+                headingService.Stop();
+                ApplySelectedControlBearing();
+                break;
+
+            case HeadingMode.CurrentBearingUp:
+                headingService.Start();
+                ApplyCurrentDeviceHeading();
+                break;
+            }
+
+            UpdateHeadingButton();
+        }
+
+        /// <summary>
+        /// Reapplies heading modes that depend on the current selection.
+        /// </summary>
+        private void ApplyHeadingModeAfterSelectionChanged()
+        {
+            if (headingMode == HeadingMode.SelectedControlToNextUp) {
+                ApplyHeadingMode();
+            }
+        }
+
+        /// <summary>
+        /// Applies the selected-control-to-next-control bearing, if available.
+        /// </summary>
+        private void ApplySelectedControlBearing()
+        {
+            float bearingDegrees;
+            if (controller.TryGetSelectedControlToNextBearing(out bearingDegrees)) {
+                mapViewer.BearingUpDegrees = bearingDegrees;
+            }
+        }
+
+        /// <summary>
+        /// Applies the current device magnetic heading, if available.
+        /// </summary>
+        private void ApplyCurrentDeviceHeading()
+        {
+            double? headingDegrees = headingService.MagneticHeadingDegrees;
+            if (headingDegrees.HasValue) {
+                mapViewer.BearingUpDegrees = (float)headingDegrees.Value;
+            }
+        }
+
+        /// <summary>
+        /// Updates the heading button label and tooltip for the current mode.
+        /// </summary>
+        private void UpdateHeadingButton()
+        {
+            switch (headingMode) {
+            case HeadingMode.MagneticNorthUp:
+                headingButtonText.Text = "N";
+                ToolTip.SetTip(headingButton, "Magnetic north up");
+                break;
+
+            case HeadingMode.SelectedControlToNextUp:
+                headingButtonText.Text = "Leg";
+                ToolTip.SetTip(headingButton, "Selected control to next up");
+                break;
+
+            case HeadingMode.CurrentBearingUp:
+                headingButtonText.Text = "Hdg";
+                ToolTip.SetTip(headingButton, headingService.IsAvailable ? "Current bearing up" : "Heading unavailable");
+                break;
+            }
+        }
+
+        /// <summary>
+        /// Keeps the heading button floating just above the sheet.
+        /// </summary>
+        private void UpdateHeadingButtonPosition()
+        {
+            double visibleMapHeight = VisibleMapHeight();
+            headingButton.IsVisible = hasLoadedDocument && visibleMapHeight >= 96.0;
+
+            double sheetHeight = bottomSheet.Height;
+            if (!double.IsFinite(sheetHeight) || sheetHeight < 0.0) {
+                sheetHeight = 0.0;
+            }
+
+            double desiredBottomMargin = sheetHeight + FloatingControlMargin;
+            double safeAreaTop = safeAreaPadding.Top;
+            if (!double.IsFinite(safeAreaTop) || safeAreaTop < 0.0) {
+                safeAreaTop = 0.0;
+            }
+
+            double buttonHeight = headingButton.Bounds.Height;
+            if (!double.IsFinite(buttonHeight) || buttonHeight <= 0.0) {
+                buttonHeight = HeadingButtonSize;
+            }
+
+            double maximumBottomMargin = desiredBottomMargin;
+            double rootHeight = mobileRoot.Bounds.Height;
+            if (double.IsFinite(rootHeight) && rootHeight > 0.0) {
+                double topLimit = safeAreaTop + 68.0;
+                maximumBottomMargin = Math.Max(FloatingControlMargin, rootHeight - topLimit - buttonHeight);
+            }
+
+            double bottomMargin = Math.Min(desiredBottomMargin, maximumBottomMargin);
+            headingButton.Margin = new Thickness(0, 0, 12, bottomMargin);
+        }
+
+        /// <summary>
+        /// Gets the logical-pixel map viewport that is not covered by the bottom sheet.
+        /// </summary>
+        /// <returns>The uncovered map viewport.</returns>
+        private Rect VisibleMapViewport()
+        {
+            return new Rect(0, 0, Math.Max(1.0, mapViewer.Bounds.Width), Math.Max(1.0, VisibleMapHeight()));
+        }
+
+        /// <summary>
+        /// Gets the logical-pixel height of the map area above the bottom sheet.
+        /// </summary>
+        /// <returns>The uncovered map height.</returns>
+        private double VisibleMapHeight()
+        {
+            double rootHeight = mobileRoot.Bounds.Height;
+            if (rootHeight <= 0) {
+                return mapViewer.Bounds.Height;
+            }
+
+            return Math.Max(0.0, rootHeight - bottomSheet.Height);
+        }
+
+        /// <summary>
+        /// Centers the map on the current selected course object at a close mobile zoom.
+        /// </summary>
+        private void FocusMapOnSelection()
+        {
+            if (!hasLoadedDocument || mapViewer.Bounds.Width <= 0 || mapViewer.Bounds.Height <= 0) {
+                return;
+            }
+
+            RectangleF selectionBounds;
+            if (!TryGetSelectionBounds(out selectionBounds)) {
+                return;
+            }
+
+            selectionBounds.Inflate(SelectedControlViewPadding, SelectedControlViewPadding);
+            selectionBounds = ExpandToMinimumSize(selectionBounds, SelectedControlViewSize);
+            mapViewer.ShowRectangle(selectionBounds, VisibleMapViewport(), SelectedControlMaxZoom);
+        }
+
+        /// <summary>
+        /// Gets the combined bounds of the current map highlights.
+        /// </summary>
+        /// <param name="bounds">Receives the combined world-coordinate bounds.</param>
+        /// <returns>True if at least one highlight had usable bounds.</returns>
+        private bool TryGetSelectionBounds(out RectangleF bounds)
+        {
+            bounds = RectangleF.Empty;
+
+            IMapViewerHighlight[]? highlights = viewModel.MapHighlights;
+            if (highlights == null || highlights.Length == 0) {
+                return false;
+            }
+
+            bool hasBounds = false;
+            foreach (IMapViewerHighlight highlight in highlights) {
+                if (highlight == null) {
+                    continue;
+                }
+
+                RectangleF highlightBounds = highlight.GetHighlightBounds();
+                if (float.IsNaN(highlightBounds.Left) || float.IsNaN(highlightBounds.Top) ||
+                    float.IsNaN(highlightBounds.Right) || float.IsNaN(highlightBounds.Bottom)) {
+                    continue;
+                }
+
+                if (!hasBounds) {
+                    bounds = highlightBounds;
+                    hasBounds = true;
+                }
+                else {
+                    bounds = RectangleF.Union(bounds, highlightBounds);
+                }
+            }
+
+            return hasBounds;
+        }
+
+        /// <summary>
+        /// Expands a world-coordinate rectangle to at least the requested width and height.
+        /// </summary>
+        /// <param name="rectangle">The rectangle to expand.</param>
+        /// <param name="minimumSize">The minimum width and height in map units.</param>
+        /// <returns>The expanded rectangle.</returns>
+        private static RectangleF ExpandToMinimumSize(RectangleF rectangle, float minimumSize)
+        {
+            float centerX = rectangle.Left + rectangle.Width / 2.0F;
+            float centerY = rectangle.Top + rectangle.Height / 2.0F;
+            float width = Math.Max(rectangle.Width, minimumSize);
+            float height = Math.Max(rectangle.Height, minimumSize);
+
+            return new RectangleF(centerX - width / 2.0F, centerY - height / 2.0F, width, height);
+        }
+
+        /// <summary>
         /// Updates mobile-only labels and visibility from the current app state.
         /// </summary>
         private void RefreshMobileState()
         {
             descriptionViewer.IsVisible = hasLoadedDocument;
             emptyPanel.IsVisible = !hasLoadedDocument;
+            headingButton.IsVisible = hasLoadedDocument;
             SetSheetHeight(requestedSheetHeight, false);
+            UpdateHeadingButton();
         }
 
         /// <summary>
@@ -585,33 +859,114 @@ namespace AvPurplePen.Views
 
             courseFlyout?.Hide();
 
-            StackPanel panel = new StackPanel {
-                Width = 250,
-                Spacing = 6,
-                Margin = new Thickness(4)
+            Grid table = new Grid {
+                Width = CoursePickerWidth,
+                ColumnDefinitions = new ColumnDefinitions("*")
             };
 
             for (int i = 0; i < viewModel.TabNames.Count; i++) {
                 int courseIndex = i;
-                Button button = CreateFlyoutButton(viewModel.TabNames[i]);
-                if (courseIndex == viewModel.SelectedTabIndex) {
-                    button.FontWeight = FontWeight.Bold;
-                }
+                Button button = CreateCoursePickerRow(viewModel.TabNames[i], courseIndex == viewModel.SelectedTabIndex, i == viewModel.TabNames.Count - 1);
+                int row = table.RowDefinitions.Count;
+                table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(button, row);
 
                 button.Click += (buttonSender, buttonArgs) => {
                     viewModel.SelectedTabIndex = courseIndex;
                     courseFlyout?.Hide();
                     UpdateAfterControllerInteraction();
+                    ApplyHeadingModeAfterSelectionChanged();
                     RevealSheetForSelection();
                 };
 
-                panel.Children.Add(button);
+                table.Children.Add(button);
             }
 
+            Border courseSheet = new Border {
+                Width = CoursePickerWidth,
+                Background = Avalonia.Media.Brushes.White,
+                BorderBrush = Avalonia.Media.Brushes.Black,
+                BorderThickness = new Thickness(1),
+                Child = table
+            };
+
             courseFlyout = new Flyout {
-                Content = panel
+                Content = courseSheet
             };
             courseFlyout.ShowAt(anchor);
+        }
+
+        /// <summary>
+        /// Creates a course-picker row.
+        /// </summary>
+        /// <param name="courseName">The displayed course name.</param>
+        /// <param name="selected">Whether this is the current course.</param>
+        /// <param name="lastRow">Whether this is the last table row.</param>
+        /// <returns>A button row for the course picker.</returns>
+        private static Button CreateCoursePickerRow(string courseName, bool selected, bool lastRow)
+        {
+            Button button = new Button {
+                Height = 35,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                Background = Avalonia.Media.Brushes.Transparent,
+                BorderBrush = Avalonia.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+                FontFamily = DescriptionSheetFontFamily,
+                Content = CreateCoursePickerCell(courseName, selected, lastRow)
+            };
+            button.Classes.Add("coursePickerRow");
+            if (selected) {
+                button.Classes.Add("selected");
+            }
+
+            return button;
+        }
+
+        /// <summary>
+        /// Creates one cell in the course-picker table.
+        /// </summary>
+        /// <param name="text">The text to show.</param>
+        /// <param name="selected">Whether this row is selected.</param>
+        /// <param name="lastRow">Whether this is the last table row.</param>
+        /// <returns>The configured table cell.</returns>
+        private static Border CreateCoursePickerCell(string text, bool selected, bool lastRow)
+        {
+            TextBlock textBlock = CreateCoursePickerText(text, selected);
+            textBlock.Margin = new Thickness(10, 0, 10, 0);
+
+            Border cell = new Border {
+                Background = Avalonia.Media.Brushes.Transparent,
+                BorderBrush = Avalonia.Media.Brushes.Black,
+                BorderThickness = new Thickness(0, 0, 0, lastRow ? 0 : 1),
+                Child = textBlock
+            };
+            return cell;
+        }
+
+        /// <summary>
+        /// Creates text for the course-picker sheet.
+        /// </summary>
+        /// <param name="text">The text to show.</param>
+        /// <param name="bold">Whether to use bold weight.</param>
+        /// <returns>The configured text block.</returns>
+        private static TextBlock CreateCoursePickerText(string text, bool bold)
+        {
+            TextBlock textBlock = new TextBlock {
+                Text = text,
+                FontFamily = DescriptionSheetFontFamily,
+                FontSize = 18,
+                FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
+                Foreground = Avalonia.Media.Brushes.Black,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextAlignment = TextAlignment.Left,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+            };
+            textBlock.Classes.Add("coursePickerText");
+            return textBlock;
         }
 
         /// <summary>
@@ -709,6 +1064,7 @@ namespace AvPurplePen.Views
         {
             double clampedHeight = ClampSheetHeight(height);
             bottomSheet.Height = clampedHeight + BottomSurfaceExtension();
+            UpdateHeadingButtonPosition();
 
             if (remember) {
                 requestedSheetHeight = clampedHeight;
@@ -774,6 +1130,7 @@ namespace AvPurplePen.Views
         {
             if (e.PropertyName == nameof(MainWindowViewModel.SelectedTabIndex)) {
                 RefreshMobileState();
+                ApplyHeadingModeAfterSelectionChanged();
             }
         }
 
@@ -795,7 +1152,38 @@ namespace AvPurplePen.Views
         private void DescriptionViewerViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(DescriptionViewerViewModel.Selection)) {
-                Dispatcher.UIThread.Post(UpdateAfterControllerInteraction);
+                Dispatcher.UIThread.Post(UpdateAfterSelectionChanged);
+            }
+        }
+
+        /// <summary>
+        /// Refreshes highlights and selection-dependent heading after a selection change.
+        /// </summary>
+        private void UpdateAfterSelectionChanged()
+        {
+            UpdateAfterControllerInteraction();
+            ApplyHeadingModeAfterSelectionChanged();
+        }
+
+        /// <summary>
+        /// Refreshes highlights and map framing after a description-row selection.
+        /// </summary>
+        private void UpdateAfterDescriptionSelection()
+        {
+            UpdateAfterControllerInteraction();
+            ApplyHeadingModeAfterSelectionChanged();
+            FocusMapOnSelection();
+        }
+
+        /// <summary>
+        /// Applies device-heading updates on the UI thread.
+        /// </summary>
+        /// <param name="sender">The heading service.</param>
+        /// <param name="e">The event arguments.</param>
+        private void HeadingService_HeadingChanged(object? sender, EventArgs e)
+        {
+            if (headingMode == HeadingMode.CurrentBearingUp) {
+                Dispatcher.UIThread.Post(ApplyCurrentDeviceHeading);
             }
         }
 

@@ -42,6 +42,12 @@ public partial class MapViewer : UserControl
         getter: o => o.ZoomFactor,
         setter: (o, value) => o.ZoomFactor = value);
 
+    public static readonly DirectProperty<MapViewer, float> BearingUpDegreesProperty =
+    AvaloniaProperty.RegisterDirect<MapViewer, float>(
+        nameof(BearingUpDegrees),
+        getter: o => o.BearingUpDegrees,
+        setter: (o, value) => o.BearingUpDegrees = value);
+
     public static readonly RoutedEvent<FancyMouseEventArgs> FancyMouseActivityEvent =
         RoutedEvent.Register<MapViewer, FancyMouseEventArgs>(
             name: nameof(FancyMouseActivity),
@@ -121,6 +127,12 @@ public partial class MapViewer : UserControl
         set => panAndZoom.ZoomFactor = value;
     }
 
+    // Expose the inner PanAndZoom control's BearingUpDegrees as a property of MapViewer.
+    public float BearingUpDegrees {
+        get => panAndZoom.BearingUpDegrees;
+        set => panAndZoom.BearingUpDegrees = value;
+    }
+
     // Sets the view to show all currently assigned map content.
     public void ShowAll(float maxZoomFactor = float.PositiveInfinity)
     {
@@ -134,16 +146,22 @@ public partial class MapViewer : UserControl
     // Sets the view to show the given world-coordinate rectangle.
     public void ShowRectangle(RectangleF rectangle, float maxZoomFactor = float.PositiveInfinity)
     {
+        ShowRectangle(rectangle, new Rect(Bounds.Size), maxZoomFactor);
+    }
+
+    // Sets the view to show the given world-coordinate rectangle centered in a logical-pixel viewport.
+    public void ShowRectangle(RectangleF rectangle, Rect logicalViewport, float maxZoomFactor = float.PositiveInfinity)
+    {
         const double marginPixels = 8.0;
         const float logicalPixelsPerMm = 96.0F / 25.4F;
 
         if (rectangle.IsEmpty || rectangle.Width <= 0 || rectangle.Height <= 0)
             return;
-        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+        if (logicalViewport.Width <= 0 || logicalViewport.Height <= 0)
             return;
 
-        double usableWidth = Math.Max(1.0, Bounds.Width - 2 * marginPixels);
-        double usableHeight = Math.Max(1.0, Bounds.Height - 2 * marginPixels);
+        double usableWidth = Math.Max(1.0, logicalViewport.Width - 2 * marginPixels);
+        double usableHeight = Math.Max(1.0, logicalViewport.Height - 2 * marginPixels);
         double zoomForWidth = usableWidth / (rectangle.Width * logicalPixelsPerMm);
         double zoomForHeight = usableHeight / (rectangle.Height * logicalPixelsPerMm);
         float zoomFactor = (float)Math.Min(zoomForWidth, zoomForHeight);
@@ -154,7 +172,15 @@ public partial class MapViewer : UserControl
             return;
 
         panAndZoom.ZoomFactor = zoomFactor;
-        panAndZoom.CenterPoint = new Point(rectangle.Left + rectangle.Width / 2.0, rectangle.Top + rectangle.Height / 2.0);
+        Point worldCenter = new Point(rectangle.Left + rectangle.Width / 2.0, rectangle.Top + rectangle.Height / 2.0);
+        panAndZoom.CenterPoint = worldCenter;
+
+        Point viewportCenter = new Point(logicalViewport.Left + logicalViewport.Width / 2.0,
+                                         logicalViewport.Top + logicalViewport.Height / 2.0);
+        Point worldAtViewportCenter = panAndZoom.PixelToWorld(viewportCenter);
+        panAndZoom.CenterPoint = new Point(
+            worldCenter.X + worldCenter.X - worldAtViewportCenter.X,
+            worldCenter.Y + worldCenter.Y - worldAtViewportCenter.Y);
     }
 
     PointF? _mouseLocation;  // Backing field for MouseLocation property. Only change via property setting to ensure change notifications.
@@ -216,6 +242,9 @@ public partial class MapViewer : UserControl
         // If the pan and zoom control's ZoomFactor changes, so does ours.
         if (e.Property == PanAndZoom.ZoomFactorProperty) {
             RaisePropertyChanged(ZoomFactorProperty, (float)e.OldValue!, (float)e.NewValue!);
+        }
+        else if (e.Property == PanAndZoom.BearingUpDegreesProperty) {
+            RaisePropertyChanged(BearingUpDegreesProperty, (float)e.OldValue!, (float)e.NewValue!);
         }
     }
 

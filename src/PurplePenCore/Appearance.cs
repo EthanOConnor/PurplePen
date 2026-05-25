@@ -189,6 +189,12 @@ namespace PurplePen
             Services.FontLoader.AddFontFile("Roboto Condensed", TextEffects.Bold, Path.Combine(fontPath, "RobotoCondensed-Bold.ttf"));
             Services.FontLoader.AddFontFile("Roboto Condensed", TextEffects.Italic, Path.Combine(fontPath, "RobotoCondensed-Italic.ttf"));
             Services.FontLoader.AddFontFile("Roboto Condensed", TextEffects.Bold | TextEffects.Italic, Path.Combine(fontPath, "RobotoCondensed-BoldItalic.ttf"));
+
+#if NET10_0_OR_GREATER
+            if (!OperatingSystem.IsWindows()) {
+                InitializeNonWindowsFontSubstitutes(fontPath);
+            }
+#endif
             // GdiplusFontLoader.AddFontFile(Path.Combine(fontPath, "Roboto-Black.ttf"));
             // GdiplusFontLoader.AddFontFile(Path.Combine(fontPath, "Roboto-BlackItalic.ttf"));
             // GdiplusFontLoader.AddFontFile(Path.Combine(fontPath, "Roboto-Medium.ttf"));
@@ -201,6 +207,18 @@ namespace PurplePen
             // GdiplusFontLoader.AddFontFile(Path.Combine(fontPath, "RobotoCondensed-LightItalic.ttf"));
 #endif
         }
+
+#if NET10_0_OR_GREATER
+        // Registers bundled substitutes for common Windows map fonts that are
+        // absent on iOS/macOS and otherwise fall back to wider system faces.
+        private static void InitializeNonWindowsFontSubstitutes(string fontPath)
+        {
+            Services.FontLoader.AddFontFile("Arial Narrow", TextEffects.Regular, Path.Combine(fontPath, "RobotoCondensed-Regular.ttf"));
+            Services.FontLoader.AddFontFile("Arial Narrow", TextEffects.Bold, Path.Combine(fontPath, "RobotoCondensed-Bold.ttf"));
+            Services.FontLoader.AddFontFile("Arial Narrow", TextEffects.Italic, Path.Combine(fontPath, "RobotoCondensed-Italic.ttf"));
+            Services.FontLoader.AddFontFile("Arial Narrow", TextEffects.Bold | TextEffects.Italic, Path.Combine(fontPath, "RobotoCondensed-BoldItalic.ttf"));
+        }
+#endif
     }
 
     // Class with constants that describe how a description should appear.
@@ -303,7 +321,7 @@ namespace PurplePen
         public const float blackColorK = 1F;
 
         // The color to use in the map display for the course (purple).
-        // Taken from ISOM 2017 Appendix 1 – CMYK Printing and Colour Definitions
+        // Taken from ISOM 2017 Appendix 1 - CMYK Printing and Colour Definitions
         public const string courseColorName = "Purple";
         public const string lowerPurpleColorName = "Lower purple";
         public const short courseOcadId = 11;

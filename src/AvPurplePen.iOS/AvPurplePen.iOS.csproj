@@ -50,6 +50,8 @@
                   Link="%(RecursiveDir)%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\AvPurplePen\Assets\**"
                       Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\PurplePenCore\fonts\Roboto*.ttf"
+                      Link="Assets\DescriptionFonts\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\AvPurplePen\UIText*.resx"
                       Link="%(Filename)%(Extension)" />
   </ItemGroup>

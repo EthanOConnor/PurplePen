@@ -470,7 +470,16 @@ namespace PurplePen.MapModel
                 paint.IsAntialias = antiAlias;
 
                 // paint.UnderlineText = font.Underline;  // TODO: Underline not yet supported.
-                font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(upperLeft.X, upperLeft.Y), font.EmHeight, paint);
+                if (font.WidthScale == 1.0F) {
+                    font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(upperLeft.X, upperLeft.Y), font.EmHeight, paint);
+                }
+                else {
+                    canvas.Save();
+                    canvas.Translate(upperLeft.X, upperLeft.Y);
+                    canvas.Scale(font.WidthScale, 1.0F);
+                    font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(0, 0), font.EmHeight, paint);
+                    canvas.Restore();
+                }
             }
         }
 
@@ -490,7 +499,16 @@ namespace PurplePen.MapModel
                 paint.StrokeCap = penPaint.StrokeCap;
                 paint.StrokeMiter = penPaint.StrokeMiter;
 
-                font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(upperLeft.X, upperLeft.Y), font.EmHeight, paint);
+                if (font.WidthScale == 1.0F) {
+                    font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(upperLeft.X, upperLeft.Y), font.EmHeight, paint);
+                }
+                else {
+                    canvas.Save();
+                    canvas.Translate(upperLeft.X, upperLeft.Y);
+                    canvas.Scale(font.WidthScale, 1.0F);
+                    font.EnhancedTypeface.DrawText(canvas, text, new SKPoint(0, 0), font.EmHeight, paint);
+                    canvas.Restore();
+                }
             }
         }
 
@@ -712,7 +730,8 @@ namespace PurplePen.MapModel
         //private SKShaper shaper;
         private ShapedTypeface shapedTypeface;
         private EnhancedTypeface enhancedTypeface;
-		private float emHeight;
+        private float emHeight;
+        private float widthScale = 1.0F;
         private SKFontMetrics fontMetrics;
         private bool fontMetricsObtained;
         private bool underline;
@@ -763,6 +782,7 @@ namespace PurplePen.MapModel
             });
 
             this.emHeight = emHeight;
+            this.widthScale = WidthScaleForFamily(familyName);
             this.shapedTypeface = ShapedTypeface.Get(familyName, GetSKFontStyleWeight(effects), SKFontStyleWidth.Normal, GetSKFontStyleSlant(effects));
             this.enhancedTypeface = new EnhancedTypeface(this.shapedTypeface, fallbackTypefaces, harfBuzzProperties);
             this.underline = ((effects & TextEffects.Underline) != 0);
@@ -776,6 +796,11 @@ namespace PurplePen.MapModel
 		{
 			get { return emHeight; }
 		}
+
+        public float WidthScale
+        {
+            get { return widthScale; }
+        }
 
         public bool Underline
         {
@@ -869,12 +894,26 @@ namespace PurplePen.MapModel
             }
         }
 
+        // Applies narrow Windows font metrics for non-Windows platforms where
+        // Arial Narrow is substituted by the bundled Roboto Condensed files.
+        private static float WidthScaleForFamily(string familyName)
+        {
+#if NET10_0_OR_GREATER
+            if (!OperatingSystem.IsWindows() &&
+                string.Equals(familyName, "Arial Narrow", StringComparison.OrdinalIgnoreCase)) {
+                return 0.92F;
+            }
+#endif
+
+            return 1.0F;
+        }
+
         public float GetTextWidth(string text)
         {
             // We need to use the shaper, to take kerning into account.
             float width = enhancedTypeface.MeasureTextAdvanceWidth(text, emHeight * 100);
 
-            return width / 100;
+            return width * widthScale / 100;
         }
 
         public SizeF GetTextSize(string text)
@@ -883,12 +922,17 @@ namespace PurplePen.MapModel
             float width = enhancedTypeface.MeasureTextAdvanceWidth(text, emHeight * 100);
             SKRect bounds = enhancedTypeface.MeasureTextBounds(text, emHeight * 100);
 
-            return new SizeF(width / 100, Math.Max((bounds.Bottom - bounds.Top) / 100, Ascent + Descent));
+            return new SizeF(width * widthScale / 100, Math.Max((bounds.Bottom - bounds.Top) / 100, Ascent + Descent));
         }
 
         public RectangleF GetTightBoundingBox(PointF startpoint, string text)
         {
             SKPath path = enhancedTypeface.GetTextPath(text, new SKPoint(startpoint.X, startpoint.Y), emHeight);
+            if (widthScale != 1.0F) {
+                SKMatrix matrix = SKMatrix.CreateScale(widthScale, 1.0F, startpoint.X, startpoint.Y);
+                path.Transform(matrix);
+            }
+
             SKRect bounds = path.TightBounds;
             return new RectangleF(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
         }

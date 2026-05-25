@@ -12,43 +12,113 @@
              TopLevel.AutoSafeAreaPadding="False"
              Background="#F2EFE7">
 
+    <UserControl.Resources>
+        <FontFamily x:Key="DescriptionSheetFontFamily">avares://AvPurplePen/Assets/DescriptionFonts#Roboto Condensed</FontFamily>
+    </UserControl.Resources>
+
     <UserControl.Styles>
-        <Style Selector="Button.mobileChip">
-            <Setter Property="MinHeight" Value="38"/>
+        <Style Selector="Button.mapAction">
+            <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="CornerRadius" Value="19"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="CornerRadius" Value="20"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
-        <Style Selector="Button.mobileChip /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#FBFAF5"/>
-            <Setter Property="BorderBrush" Value="#CFC8BD"/>
+        <Style Selector="Button.mapAction /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F4FBFAF5"/>
+            <Setter Property="Foreground" Value="#2F332E"/>
+            <Setter Property="BorderBrush" Value="#BDB5AA"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
-        <Style Selector="Button.mobileChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.mapAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="#6C7D54"/>
+        </Style>
+        <Style Selector="Button.mapAction PathIcon">
+            <Setter Property="Foreground" Value="#4F6239"/>
         </Style>
         <Style Selector="Button.primaryAction">
             <Setter Property="MinHeight" Value="44"/>
             <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style Selector="Button.primaryAction /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#4F6239"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="#4F6239"/>
         </Style>
+        <Style Selector="Button.primaryAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#607447"/>
+            <Setter Property="BorderBrush" Value="#607447"/>
+        </Style>
+        <Style Selector="Button.primaryAction PathIcon">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
         <Style Selector="Button.secondaryAction">
             <Setter Property="MinHeight" Value="44"/>
             <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.headingButton">
+            <Setter Property="Width" Value="50"/>
+            <Setter Property="Height" Value="50"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="25"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.headingButton /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F7FBFAF5"/>
+            <Setter Property="Foreground" Value="#2F332E"/>
+            <Setter Property="BorderBrush" Value="#A49B8E"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button.headingButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#4F6239"/>
+        </Style>
+        <Style Selector="Button.coursePickerRow">
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="FontFamily" Value="{StaticResource DescriptionSheetFontFamily}"/>
+            <Setter Property="FontSize" Value="18"/>
+        </Style>
+        <Style Selector="Button.coursePickerRow /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Button.coursePickerRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#F2F6EC"/>
+        </Style>
+        <Style Selector="Button.coursePickerRow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E5EEDB"/>
+        </Style>
+        <Style Selector="Button.coursePickerRow.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E8EFE0"/>
+        </Style>
+        <Style Selector="TextBlock.coursePickerText">
+            <Setter Property="FontFamily" Value="{StaticResource DescriptionSheetFontFamily}"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="Foreground" Value="#151515"/>
+        </Style>
+        <Style Selector="TextBlock.coursePickerIndex">
+            <Setter Property="FontFamily" Value="{StaticResource DescriptionSheetFontFamily}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#151515"/>
         </Style>
     </UserControl.Styles>
 
@@ -68,21 +138,38 @@
 
         <Grid x:Name="topBar"
               VerticalAlignment="Top"
+              HorizontalAlignment="Right"
               Margin="10,10,10,0"
-              ColumnDefinitions="*,Auto,Auto"
+              ColumnDefinitions="Auto,Auto"
               ColumnSpacing="8">
             <Button x:Name="fitButton"
-                    Grid.Column="1"
-                    Classes="mobileChip"
-                    Content="Fit"
-                    MinWidth="58"
-                    Click="FitButton_Click"/>
+                    Grid.Column="0"
+                    Classes="mapAction"
+                    MinWidth="68"
+                    ToolTip.Tip="Fit map"
+                    Click="FitButton_Click">
+                <StackPanel Orientation="Horizontal"
+                            Spacing="6">
+                    <PathIcon Width="14"
+                              Height="14"
+                              Data="M7,3H3V7H5V5H7V3M17,3V5H19V7H21V3H17M5,17H3V21H7V19H5V17M19,17V19H17V21H21V17H19M8,8H16V16H8V8Z"/>
+                    <TextBlock Text="Fit"/>
+                </StackPanel>
+            </Button>
             <Button x:Name="filesButton"
-                    Grid.Column="2"
-                    Classes="mobileChip"
-                    Content="Files"
-                    MinWidth="70"
-                    Click="FilesButton_Click"/>
+                    Grid.Column="1"
+                    Classes="mapAction"
+                    MinWidth="82"
+                    ToolTip.Tip="Files"
+                    Click="FilesButton_Click">
+                <StackPanel Orientation="Horizontal"
+                            Spacing="6">
+                    <PathIcon Width="15"
+                              Height="15"
+                              Data="M10,4L12,6H20C21.1,6 22,6.9 22,8V18C22,19.1 21.1,20 20,20H4C2.9,20 2,19.1 2,18V6C2,4.9 2.9,4 4,4H10Z"/>
+                    <TextBlock Text="Files"/>
+                </StackPanel>
+            </Button>
         </Grid>
 
         <Border x:Name="bottomSheet"
@@ -112,6 +199,8 @@
                                              DataContext="{Binding DescriptionViewerViewModel}"
                                              IsReadOnly="True"
                                              AutoScrollSelectionIntoView="True"
+                                             StickyHeaderEnabled="True"
+                                             CourseObjectLineTapped="DescriptionViewer_CourseObjectLineTapped"
                                              CourseNameTapped="DescriptionViewer_CourseNameTapped"/>
 
                     <StackPanel x:Name="emptyPanel"
@@ -148,12 +237,50 @@
                                     Grid.Row="1"
                                     Grid.ColumnSpan="2"
                                     Classes="primaryAction"
-                                    Content="Load"
-                                    Click="LoadButton_Click"/>
+                                    Click="LoadButton_Click">
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="7">
+                                    <PathIcon Width="15"
+                                              Height="15"
+                                              Data="M12,3V13.2L16.2,9L17.6,10.4L11,17L4.4,10.4L5.8,9L10,13.2V3H12M5,19H17V21H5V19Z"/>
+                                    <TextBlock Text="Load"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </StackPanel>
                 </Grid>
             </Grid>
         </Border>
+
+        <Button x:Name="headingButton"
+                Classes="headingButton"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="0,0,12,332"
+                ToolTip.Tip="North up"
+                Click="HeadingButton_Click">
+            <Grid Width="50"
+                  Height="50"
+                  RowDefinitions="*,Auto"
+                  Margin="0,4,0,4">
+                <Path x:Name="headingNeedle"
+                      Grid.Row="0"
+                      Width="15"
+                      Height="22"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Fill="#4F6239"
+                      Stretch="Uniform"
+                      Data="M 8,0 L 15,24 L 8,19 L 1,24 Z"/>
+                <TextBlock x:Name="headingButtonText"
+                           Grid.Row="1"
+                           Text="N"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           Foreground="#2F332E"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Button>
     </Grid>
 </UserControl>

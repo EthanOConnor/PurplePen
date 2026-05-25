@@ -16,6 +16,8 @@
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="..\PurplePenCore\fonts\Roboto*.ttf"
+                      Link="Assets\DescriptionFonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Exclude ImageSharp from ReadyToRun — it grows from 1.7 MB to 30 MB

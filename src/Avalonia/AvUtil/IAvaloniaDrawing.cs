@@ -14,7 +14,7 @@ namespace AvUtil
         public Rect Bounds { get; }
 
         // Draw to the drawing context. The transform is already set up, but it is "transformWorldToPhysicalPixel",
-        // in case the drawing code wants to know it (it typically will not). The physicalPixelSize shows the size of 
+        // in case the drawing code wants to know it (it typically will not). The physicalPixelSize shows the size of
         // pixels in world coordinates.
         void Draw(DrawingContext drawingContext, Rect rectToDraw, PixelSize physicalPixelSize, Matrix transformWorldToPhysicalPixel);
 

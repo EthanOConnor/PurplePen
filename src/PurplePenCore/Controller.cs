@@ -1101,6 +1101,49 @@ namespace PurplePen
             return selectionMgr.ActiveCourseView.GetViewBounds();
         }
 
+        // Gets the straight-line bearing from the selected course control to
+        // the next control in the active course.
+        public bool TryGetSelectedControlToNextBearing(out float bearingDegrees)
+        {
+            bearingDegrees = 0.0F;
+
+            SelectionInfo selection = selectionMgr.Selection;
+            if (selection.ActiveCourseDesignator.IsAllControls || selection.SelectedCourseControl.IsNone) {
+                return false;
+            }
+
+            Id<CourseControl> courseControlId1 = selection.SelectedCourseControl;
+            Id<CourseControl> courseControlId2 = selection.SelectedCourseControl2;
+            if (courseControlId2.IsNone) {
+                foreach (QueryEvent.LegInfo leg in QueryEvent.EnumLegs(eventDB, selection.ActiveCourseDesignator)) {
+                    if (leg.courseControlId1 == courseControlId1) {
+                        courseControlId2 = leg.courseControlId2;
+                        break;
+                    }
+                }
+            }
+
+            if (courseControlId2.IsNone) {
+                return false;
+            }
+
+            ControlPoint control1 = eventDB.GetControl(eventDB.GetCourseControl(courseControlId1).control);
+            ControlPoint control2 = eventDB.GetControl(eventDB.GetCourseControl(courseControlId2).control);
+            float deltaX = control2.location.X - control1.location.X;
+            float deltaY = control2.location.Y - control1.location.Y;
+
+            if (Math.Abs(deltaX) < 0.001F && Math.Abs(deltaY) < 0.001F) {
+                return false;
+            }
+
+            bearingDegrees = (float)(Math.Atan2(deltaX, deltaY) * 180.0 / Math.PI);
+            if (bearingDegrees < 0) {
+                bearingDegrees += 360.0F;
+            }
+
+            return true;
+        }
+
         // Clear the selection
         public void ClearSelection()
         {

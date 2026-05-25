@@ -33,5 +33,7 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Purple Pen uses device heading to orient the map.</string>
 </dict>
 </plist>

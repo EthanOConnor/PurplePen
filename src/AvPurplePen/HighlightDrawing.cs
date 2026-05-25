@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using AvUtil;
 using PurplePen;
 using PurplePen.MapModel;
+using SkiaSharp;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,7 +16,11 @@ namespace AvPurplePen
     // by a PanAndZoom control.
     public class HighlightDrawing : IAvaloniaDrawing
     {
+        private const short HighlightColorBaseOcadId = 720;
+
         IMapViewerHighlight[] highlights = new IMapViewerHighlight[0];
+        IMapViewerHighlight[] legacyHighlights = new IMapViewerHighlight[0];
+        Map? highlightMap;
 
         public Rect Bounds {
             get {
@@ -39,7 +44,9 @@ namespace AvPurplePen
             if (highlights.Length == 0)
                 return;
 
-            PurplePen.Graphics2D.Matrix xformWorldToPixel = MatrixFromAvMatrix(transformWorldToPixel);
+            RectangleF sourceRect = new RectangleF((float)rectToDraw.Left, (float)rectToDraw.Top, (float)rectToDraw.Width, (float)rectToDraw.Height);
+            RectangleF destRect = new RectangleF(0, 0, pixelSize.Width, pixelSize.Height);
+            PurplePen.Graphics2D.Matrix xformWorldToPixel = PurplePen.Graphics2D.Geometry.CreateRectangleTransform(sourceRect, destRect);
 
             // Get the bounds of all the highlights, slightly expanded.
             Rect highlightBounds = Bounds;
@@ -56,38 +63,51 @@ namespace AvPurplePen
             // that is just big enough for "highlightBounds" of the highlights, and draw that, which would be more efficient.
 
             WriteableBitmapTracker skiaBitmap = SkiaWriteableBitmapUtil.DrawToBitmap(pixelSize, canvas => {
+                canvas.Clear(SKColors.Transparent);
+
                 using (Skia_GraphicsTarget grTarget = new Skia_GraphicsTarget(canvas)) {
                     // Old Purple Pen was not anti-aliased, but unless it's a performance issue it's nicer to
                     // turn it on. I turn it off specifically for the cross-hair drawing to get that crisp.
-                    grTarget.PushAntiAliasing(true); 
+                    grTarget.PushAntiAliasing(true);
 
-                    // This graphics target is set up with pixel coordinates, which is what we want.
-                    foreach (IMapViewerHighlight highlight in highlights) {
-                        highlight.DrawHighlight(grTarget, xformWorldToPixel);
+                    try {
+                        Map? map = highlightMap;
+                        if (map != null) {
+                            PurplePen.MapModel.RenderOptions renderOptions = new PurplePen.MapModel.RenderOptions();
+                            renderOptions.minResolution = Math.Min(sourceRect.Width / pixelSize.Width, sourceRect.Height / pixelSize.Height);
+                            renderOptions.renderTemplates = RenderTemplateOption.MapOnly;
+                            renderOptions.blendOverprintedColors = true;
+
+                            grTarget.PushTransform(xformWorldToPixel);
+                            try {
+                                using (map.Read()) {
+                                    map.Draw(grTarget, sourceRect, renderOptions, null);
+                                }
+                            }
+                            finally {
+                                grTarget.PopTransform();
+                            }
+                        }
+
+                        // This graphics target is set up with pixel coordinates, which is what we want.
+                        foreach (IMapViewerHighlight highlight in legacyHighlights) {
+                            highlight.DrawHighlight(grTarget, xformWorldToPixel);
+                        }
+                    }
+                    finally {
+                        grTarget.PopAntiAliasing();
                     }
                 }
             });
 
             try {
-                // Things are flipped vertically between Skia and Avalonia, so we need to flip the bitmap around the horizontal center line before drawing it.
-                Matrix flipTransform = Matrix.CreateScale(1, -1) * Matrix.CreateTranslation(0, (rectToDraw.Y * 2) + rectToDraw.Height);
-                using (var pushedState = drawingContext.PushTransform(flipTransform)) {
-                    drawingContext.DrawImage(skiaBitmap.Bitmap, rectToDraw);
-                }
+                // The highlight bitmap is drawn for the same world rectangle as the map
+                // cache, so the active map transform rotates/scales both layers together.
+                drawingContext.DrawImage(skiaBitmap.Bitmap, rectToDraw);
             }
             finally {
                 skiaBitmap.Dispose();
             }
-        }
-
-        // Convert an Avalonia.Media.Matrix to a PurplePen.Graphics2D.Matrix.
-        // Both use the same element ordering: m11, m12, m21, m22, offsetX, offsetY.
-        private PurplePen.Graphics2D.Matrix MatrixFromAvMatrix(Matrix avMatrix)
-        {
-            return new PurplePen.Graphics2D.Matrix(
-                (float)avMatrix.M11, (float)avMatrix.M12,
-                (float)avMatrix.M21, (float)avMatrix.M22,
-                (float)avMatrix.M31, (float)avMatrix.M32);
         }
 
         public void SetHighlights(IMapViewerHighlight[]? newHighlights)
@@ -98,8 +118,70 @@ namespace AvPurplePen
             if (highlights.Length == 0 && newHighlights.Length == 0)
                 return;
 
+            Map? newHighlightMap = BuildHighlightMap(newHighlights, out IMapViewerHighlight[] newLegacyHighlights);
+            Map? oldHighlightMap = highlightMap;
+
             highlights = newHighlights;
+            legacyHighlights = newLegacyHighlights;
+            highlightMap = newHighlightMap;
+            oldHighlightMap?.Dispose();
             DrawingChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // Build a temporary map from selected course objects so selection highlighting uses
+        // the normal course vector rendering path instead of bespoke overlay drawing.
+        private static Map? BuildHighlightMap(IMapViewerHighlight[] newHighlights, out IMapViewerHighlight[] newLegacyHighlights)
+        {
+            CourseLayout highlightLayout = new CourseLayout();
+            List<IMapViewerHighlight> legacyHighlightList = new List<IMapViewerHighlight>();
+            int courseObjectCount = 0;
+
+            SetHighlightLayerColors(highlightLayout);
+
+            foreach (IMapViewerHighlight highlight in newHighlights) {
+                CourseObj? courseObject = highlight as CourseObj;
+                if (courseObject != null && ShouldRenderAsCourseObject(courseObject)) {
+                    CourseObj courseObjectClone = (CourseObj)courseObject.Clone();
+                    highlightLayout.AddCourseObject(courseObjectClone);
+                    ++courseObjectCount;
+                }
+                else {
+                    legacyHighlightList.Add(highlight);
+                }
+            }
+
+            newLegacyHighlights = legacyHighlightList.ToArray();
+
+            if (courseObjectCount == 0)
+                return null;
+
+            CourseLayout.MapRenderOptions mapRenderOptions = new CourseLayout.MapRenderOptions();
+            return highlightLayout.RenderToMap(mapRenderOptions);
+        }
+
+        // Use the selection highlight color for every course layer in the temporary layout.
+        private static void SetHighlightLayerColors(CourseLayout highlightLayout)
+        {
+            PurplePen.Graphics2D.CmykColor highlightColor = PurplePen.Graphics2D.CmykColor.FromColor(NormalCourseAppearance.highlightColor);
+
+            for (int layerIndex = 0; layerIndex < CourseLayout.LAYERCOUNT; ++layerIndex) {
+                CourseLayer layer = (CourseLayer)layerIndex;
+                short upperOcadId = (short)(HighlightColorBaseOcadId + layerIndex * 2);
+                short lowerOcadId = (short)(HighlightColorBaseOcadId + layerIndex * 2 + 1);
+                string colorName = "Selection highlight " + layer.ToString();
+
+                highlightLayout.SetLayerColor(layer, upperOcadId, colorName,
+                                               highlightColor.Cyan, highlightColor.Magenta, highlightColor.Yellow, highlightColor.Black, false);
+                highlightLayout.SetLowerLayerColor(layer, lowerOcadId, colorName + " lower",
+                                                    highlightColor.Cyan, highlightColor.Magenta, highlightColor.Yellow, highlightColor.Black, false);
+            }
+        }
+
+        // Course objects with edit handles still need the legacy path so the handles are visible.
+        private static bool ShouldRenderAsCourseObject(CourseObj courseObject)
+        {
+            PointF[] handles = courseObject.GetHandles();
+            return handles == null || handles.Length == 0;
         }
     }
 }

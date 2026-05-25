@@ -20,6 +20,7 @@ namespace AvUtil
         // Defines what part of the map we are viewing.
         private Point centerPoint = new Point(0, 0);			// center point in world coordinates.
         private float zoom = 1.0F;							    // zoom, 1.0 == approx real world size.
+        private float bearingUpDegrees = 0.0F;                  // map bearing shown toward the top of the screen.
         private Rect viewport;							        // visible area in world coordinates
         private readonly float pixelPerMm;						// number of pixel/mm on this display
         private Matrix xformWorldToLogPixel;					// transformation world->logical pixel coord
@@ -59,6 +60,12 @@ namespace AvUtil
             nameof(ZoomFactor),
             getter: o => o.ZoomFactor,
             setter: (o, value) => o.ZoomFactor = value);
+
+        public static readonly DirectProperty<PanAndZoom, float> BearingUpDegreesProperty =
+        AvaloniaProperty.RegisterDirect<PanAndZoom, float>(
+            nameof(BearingUpDegrees),
+            getter: o => o.BearingUpDegrees,
+            setter: (o, value) => o.BearingUpDegrees = value);
 
         public PanAndZoom()
         {
@@ -128,6 +135,18 @@ namespace AvUtil
             }
         }
 
+        public float BearingUpDegrees {
+            get { return bearingUpDegrees; }
+            set {
+                value = NormalizeBearing(value);
+
+                if (Math.Abs(bearingUpDegrees - value) > 0.01F) {
+                    SetAndRaise(BearingUpDegreesProperty, ref bearingUpDegrees, value);
+                    ViewportHasChanged();
+                }
+            }
+        }
+
         public event EventHandler<BasicMouseEventArgs> BasicMouseActivity {
             add => AddHandler(BasicMouseActivityEvent, value);
             remove => RemoveHandler(BasicMouseActivityEvent, value);
@@ -152,13 +171,11 @@ namespace AvUtil
                 Stopwatch watch = new Stopwatch();
                 watch.Start();
 
-                double scale = LayoutHelper.GetLayoutScale(this);
-                int pixelWidth = (int)Math.Ceiling(bounds.Width * scale);
-                int pixelHeight = (int)Math.Ceiling(bounds.Height * scale);
-                PixelSize pixelSize = new PixelSize(pixelWidth, pixelHeight);
+                PixelSize pixelSize = WorldRectToPhysicalPixelSize(viewport);
 
-                context.PushTransform(xformWorldToLogPixel);
-                drawing.Draw(context, viewport, pixelSize, xformWorldToPhysPixel);
+                using (context.PushTransform(xformWorldToLogPixel)) {
+                    drawing.Draw(context, viewport, pixelSize, xformWorldToPhysPixel);
+                }
 
                 watch.Stop();
 
@@ -562,6 +579,17 @@ namespace AvUtil
             get { return pixelPerMm * zoom; }
         }
 
+        // Normalizes a bearing to the range [0, 360).
+        private static float NormalizeBearing(float bearing)
+        {
+            bearing %= 360.0F;
+            if (bearing < 0) {
+                bearing += 360.0F;
+            }
+
+            return bearing;
+        }
+
         void CalculateWorldTransform()
         {
             double layoutScale = LayoutHelper.GetLayoutScale(this);  // ratio between logical and physical pixels.
@@ -572,7 +600,9 @@ namespace AvUtil
 
             // Calculate the world->window transform.
             float scaleFactor = ScaleFactor;
+            double bearingRadians = bearingUpDegrees * Math.PI / 180.0;
             xformWorldToLogPixel = Matrix.CreateTranslation(-centerPoint.X, -centerPoint.Y) * 
+                                Matrix.CreateRotation(bearingRadians) *
                                 Matrix.CreateScale(scaleFactor, -scaleFactor) * 
                                 Matrix.CreateTranslation(midpoint.X, midpoint.Y);
 
@@ -581,6 +611,7 @@ namespace AvUtil
 
             // Calculate the world->physical pixels transform.
             xformWorldToPhysPixel = Matrix.CreateTranslation(-centerPoint.X, -centerPoint.Y) *
+                                Matrix.CreateRotation(bearingRadians) *
                                 Matrix.CreateScale(scaleFactor * layoutScale, -scaleFactor * layoutScale) *
                                 Matrix.CreateTranslation(midpoint.X * layoutScale, midpoint.Y * layoutScale);
 
@@ -588,30 +619,58 @@ namespace AvUtil
             xformPhysPixelToWorld = xformWorldToPhysPixel.Invert();
 
             // Calculate the viewport in world coordinates.
-            Point[] pts = { new Point(0.0F, (float)sizeInPixels.Height), new Point((float)sizeInPixels.Width, 0.0F) };
-            Point pt0 = xformLogPixelToWorld.Transform(new Point(0.0, sizeInPixels.Height));
-            Point pt1 = xformLogPixelToWorld.Transform(new Point(sizeInPixels.Width, 0.0));
-            viewport = new Rect(pt0.X, pt0.Y, pt1.X - pt0.X, pt1.Y - pt0.Y);
+            viewport = TransformRectangleBounds(
+                xformLogPixelToWorld,
+                new Rect(0.0, 0.0, sizeInPixels.Width, sizeInPixels.Height));
         }
 
-        // Transform rectangle from world to pixel coordinates. 
+        // Transforms a rectangle and returns the axis-aligned bounds of its corners.
+        private static Rect TransformRectangleBounds(Matrix transform, Rect rectangle)
+        {
+            Point topLeft = transform.Transform(new Point(rectangle.Left, rectangle.Top));
+            Point topRight = transform.Transform(new Point(rectangle.Right, rectangle.Top));
+            Point bottomLeft = transform.Transform(new Point(rectangle.Left, rectangle.Bottom));
+            Point bottomRight = transform.Transform(new Point(rectangle.Right, rectangle.Bottom));
+
+            double left = Math.Min(Math.Min(topLeft.X, topRight.X), Math.Min(bottomLeft.X, bottomRight.X));
+            double right = Math.Max(Math.Max(topLeft.X, topRight.X), Math.Max(bottomLeft.X, bottomRight.X));
+            double top = Math.Min(Math.Min(topLeft.Y, topRight.Y), Math.Min(bottomLeft.Y, bottomRight.Y));
+            double bottom = Math.Max(Math.Max(topLeft.Y, topRight.Y), Math.Max(bottomLeft.Y, bottomRight.Y));
+
+            return new Rect(left, top, right - left, bottom - top);
+        }
+
+        // Calculates the physical-pixel size of a world rectangle after the current transform.
+        private PixelSize WorldRectToPhysicalPixelSize(Rect worldRectangle)
+        {
+            Point topLeft = xformWorldToPhysPixel.Transform(new Point(worldRectangle.Left, worldRectangle.Top));
+            Point topRight = xformWorldToPhysPixel.Transform(new Point(worldRectangle.Right, worldRectangle.Top));
+            Point bottomLeft = xformWorldToPhysPixel.Transform(new Point(worldRectangle.Left, worldRectangle.Bottom));
+
+            int width = Math.Max(1, (int)Math.Ceiling(Distance(topLeft, topRight)));
+            int height = Math.Max(1, (int)Math.Ceiling(Distance(topLeft, bottomLeft)));
+
+            return new PixelSize(width, height);
+        }
+
+        // Returns the distance between two points.
+        private static double Distance(Point first, Point second)
+        {
+            double dx = first.X - second.X;
+            double dy = first.Y - second.Y;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        // Transform rectangle from world to pixel coordinates.
         public Rect WorldToPixel(Rect rectWorld)
         {
-            Point pt0 = xformWorldToLogPixel.Transform(new Point(rectWorld.Left, rectWorld.Top));
-            Point pt1 = xformWorldToLogPixel.Transform(new Point(rectWorld.Right, rectWorld.Bottom));
-            
-            // Note that Y's are reversed, so we reverse the rectangle to make the rect height always positive.
-            return new Rect(new Point(pt0.X, pt1.Y), new Size(pt1.X - pt0.X, pt0.Y - pt1.Y));
+            return TransformRectangleBounds(xformWorldToLogPixel, rectWorld);
         }
 
         // Transform rectangle from pixel to world coordinates. 
         public Rect PixelToWorld(Rect rectPixel)
         {
-            Point pt0 = xformLogPixelToWorld.Transform(new Point(rectPixel.Left, rectPixel.Top));
-            Point pt1 = xformLogPixelToWorld.Transform(new Point(rectPixel.Right, rectPixel.Bottom));
-
-            // Note that Y's are reversed, so we reverse the rectangle to make the rect height always positive.
-            return new Rect(new Point(pt0.X, pt1.Y), new Size(pt1.X - pt0.X, pt0.Y - pt1.Y));
+            return TransformRectangleBounds(xformLogPixelToWorld, rectPixel);
         }
 
         // Transform one point from world to pixel coordinates. 
@@ -629,15 +688,13 @@ namespace AvUtil
         // Transform distance from world to pixel coordinates. 
         public float WorldToPixelDistance(float distWorld)
         {
-            // M11 is the X scale, which is the same as Y scale since we use uniform scaling.
-            return (float) (distWorld * xformWorldToLogPixel.M11);  
+            return distWorld * ScaleFactor;
         }
 
         // Transform distance from pixe to world coordinates. 
         public float PixelToWorldDistance(float distPixel)
         {
-            // M11 is the X scale, which is the same as Y scale since we use uniform scaling.
-            return (float)(distPixel * xformLogPixelToWorld.M11);
+            return distPixel / ScaleFactor;
         }
 
         // Zoom, keeping the given point at the same location in pixel coordinates.

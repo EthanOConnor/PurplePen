@@ -130,6 +130,14 @@ namespace PurplePen
             return (float)Math.Sqrt(vectors[0].X * vectors[0].X + vectors[0].Y * vectors[0].Y);
         }
 
+        // Transform a point from world coordinates to pixel coordinates.
+        protected PointF TransformPoint(PointF point, Matrix xform)
+        {
+            PointF[] points = { point };
+            xform.TransformPoints(points);
+            return points[0];
+        }
+
         // Overrides...
 
         // Get a key that corresponding 1-1 with needed symdefs
@@ -1357,27 +1365,26 @@ namespace PurplePen
             // Transform the thickness to pixel coords.
             float thickness = TransformDistance(LineThickness, xformWorldToPixel);
 
-            // Transform the ellipse to pixel coords. Points array is 0=location, 1=upper-left corner, 2 = lower-right corner
+            // Transform the circle center and radius to pixel coords.
             float radius = (Diameter - LineThickness) / 2F;
-            PointF[] pts = { location, new PointF(location.X - radius, location.Y - radius), new PointF(location.X + radius, location.Y + radius) };
-            xformWorldToPixel.TransformPoints(pts);
+            PointF center = TransformPoint(location, xformWorldToPixel);
+            float pixelRadius = TransformDistance(radius, xformWorldToPixel);
 
             // Draw the control circle.
             if (! g.HasPen(penKey)) {
                 g.CreatePen(penKey, brush, thickness, LineCapMode.Flat, LineJoinMode.Round, 5);
             }
 
-            RectangleF rect = RectangleF.FromLTRB(pts[1].X, pts[2].Y, pts[2].X, pts[1].Y);
             CircleGap[] gapsToDraw = CircleGap.SimplifyGaps(gaps);
 
             if (gapsToDraw == null)
-                g.DrawEllipse(penKey, rect.Center(), rect.Width / 2F, rect.Height / 2F);
+                g.DrawEllipse(penKey, center, pixelRadius, pixelRadius);
             else {
                 float[] arcStartSweeps = CircleGap.ArcStartSweeps(gapsToDraw);
                 for (int i = 0; i < arcStartSweeps.Length; i += 2) {
                     float startArc = arcStartSweeps[i];
                     float sweepArc = arcStartSweeps[i + 1];
-                    g.DrawArc(penKey, rect.Center(), rect.Width / 2F, startArc, sweepArc);
+                    g.DrawArc(penKey, center, pixelRadius, startArc, sweepArc);
                 }
             }
 
@@ -1449,10 +1456,10 @@ namespace PurplePen
             // Transform the thickness to pixel coords.
             float thickness = TransformDistance(LineThickness, xformWorldToPixel);
 
-            // Transform the ellipse to pixel coords. Points array is 0=location, 1=upper-left corner, 2 = lower-right corner
+            // Transform the circle center and radius to pixel coords.
             float radius = (Diameter - LineThickness) / 2F;
-            PointF[] pts = { location, new PointF(location.X - radius, location.Y - radius), new PointF(location.X + radius, location.Y + radius) };
-            xformWorldToPixel.TransformPoints(pts);
+            PointF center = TransformPoint(location, xformWorldToPixel);
+            float pixelRadius = TransformDistance(radius, xformWorldToPixel);
 
             PointF[] triangleCorners = TriangleCorners(false);
             triangleCorners = OffsetCoords(RotateCoords(triangleCorners, orientation), location.X, location.Y);
@@ -1463,17 +1470,16 @@ namespace PurplePen
                 g.CreatePen(penKey, brush, thickness, LineCapMode.Flat, LineJoinMode.Round, 5);
             }
 
-            RectangleF rect = RectangleF.FromLTRB(pts[1].X, pts[2].Y, pts[2].X, pts[1].Y);
             CircleGap[] gapsToDraw = CircleGap.SimplifyGaps(gaps);
 
             if (gapsToDraw == null)
-                g.DrawEllipse(penKey, rect.Center(), rect.Width / 2F, rect.Height / 2F);
+                g.DrawEllipse(penKey, center, pixelRadius, pixelRadius);
             else {
                 float[] arcStartSweeps = CircleGap.ArcStartSweeps(gapsToDraw);
                 for (int i = 0; i < arcStartSweeps.Length; i += 2) {
                     float startArc = arcStartSweeps[i];
                     float sweepArc = arcStartSweeps[i + 1];
-                    g.DrawArc(penKey, rect.Center(), rect.Width / 2F, startArc, sweepArc);
+                    g.DrawArc(penKey, center, pixelRadius, startArc, sweepArc);
                 }
             }
 
@@ -1738,32 +1744,29 @@ namespace PurplePen
             // Transform the thickness to pixel coords.
             float thickness = TransformDistance(LineThickness, xformWorldToPixel);
 
-            // Transform the ellipse to pixel coords. Points array is 0=location, 1=upper-left corner inner, 2 = lower-right corner inner, 3 = upper-left outer, 4=lower-right outer
+            // Transform the circle center and radii to pixel coords.
             float radiusOuter = (OutsideDiameter - LineThickness) / 2F;
             float radiusInner = (InsideDiameter - LineThickness) / 2F;
-            PointF[] pts = { location, new PointF(location.X - radiusInner, location.Y - radiusInner), new PointF(location.X + radiusInner, location.Y + radiusInner),
-                                       new PointF(location.X - radiusOuter, location.Y - radiusOuter), new PointF(location.X + radiusOuter, location.Y + radiusOuter)};
-            xformWorldToPixel.TransformPoints(pts);
+            PointF center = TransformPoint(location, xformWorldToPixel);
+            float pixelRadiusInner = TransformDistance(radiusInner, xformWorldToPixel);
+            float pixelRadiusOuter = TransformDistance(radiusOuter, xformWorldToPixel);
 
             // Draw the inner and outer circle.
             if (!g.HasPen(penKey)) {
                 g.CreatePen(penKey, brush, thickness, LineCapMode.Flat, LineJoinMode.Round, 5);
             }
 
-            RectangleF rect1 = RectangleF.FromLTRB(pts[1].X, pts[2].Y, pts[2].X, pts[1].Y);
-            RectangleF rect2 = RectangleF.FromLTRB(pts[3].X, pts[4].Y, pts[4].X, pts[3].Y);
-
             if (gaps == null) {
-                g.DrawEllipse(penKey, rect1.Center(), rect1.Width / 2F, rect1.Height / 2F);
-                g.DrawEllipse(penKey, rect2.Center(), rect2.Width / 2F, rect2.Height / 2F);
+                g.DrawEllipse(penKey, center, pixelRadiusInner, pixelRadiusInner);
+                g.DrawEllipse(penKey, center, pixelRadiusOuter, pixelRadiusOuter);
             }
             else {
                 float[] arcStartSweeps = CircleGap.ArcStartSweeps(gaps);
                 for (int i = 0; i < arcStartSweeps.Length; i += 2) {
                     float startArc = arcStartSweeps[i];
                     float sweepArc = arcStartSweeps[i + 1];
-                    g.DrawArc(penKey, rect1.Center(), rect1.Width / 2F, startArc, sweepArc);
-                    g.DrawArc(penKey, rect2.Center(), rect2.Width / 2F, startArc, sweepArc);
+                    g.DrawArc(penKey, center, pixelRadiusInner, startArc, sweepArc);
+                    g.DrawArc(penKey, center, pixelRadiusOuter, startArc, sweepArc);
                 }
             }
 
